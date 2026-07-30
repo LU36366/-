@@ -366,10 +366,24 @@ function rowsFromSheet(sheet: XLSX.WorkSheet) {
     }
   });
   const headers = makeUniqueHeaders(matrix[headerIndex] ?? []);
-  const rows = matrix
+  const rows: DataRow[] = matrix
     .slice(headerIndex + 1)
     .map((cells) =>
-      Object.fromEntries(headers.map((header, index) => [header, cells[index] ?? ""])),
+      Object.fromEntries(
+        headers.map((header, index) => {
+          const value = cells[index];
+          return [
+            header,
+            typeof value === "string" ||
+            typeof value === "number" ||
+            typeof value === "boolean"
+              ? value
+              : value == null
+                ? ""
+                : String(value),
+          ];
+        }),
+      ) as DataRow,
     )
     .filter((row) => Object.values(row).filter((value) => String(value).trim()).length >= 2);
   const recognized = DIMENSIONS.filter(
