@@ -924,11 +924,12 @@ button {
 
 .report-section {
   display: grid;
-  grid-template-columns: minmax(420px, 0.95fr) minmax(320px, 1.05fr);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
-    "title title"
-    "visual analysis";
-  gap: 12px 16px;
+    "title"
+    "visual"
+    "analysis";
+  gap: 10px;
   align-items: stretch;
   padding: 15px;
   border: 1px solid var(--line);
@@ -979,7 +980,7 @@ button {
 
 .report-visual .chart-card {
   height: auto;
-  min-height: 268px;
+  min-height: 280px;
   padding: 16px;
   border: 0;
   background: var(--card);
@@ -988,9 +989,9 @@ button {
 .report-analysis {
   grid-area: analysis;
   align-self: stretch;
-  padding: 18px 20px;
-  border-left: 3px solid var(--accent);
-  border-radius: 0 12px 12px 0;
+  padding: 14px 18px 16px;
+  border-top: 3px solid var(--accent);
+  border-radius: 0 0 12px 12px;
   background: #ede9df;
 }
 
@@ -1445,11 +1446,12 @@ footer strong {
 
   .report-section {
     display: grid;
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
-      "title title"
-      "visual analysis";
-    gap: 5px 8px;
+      "title"
+      "visual"
+      "analysis";
+    gap: 4px;
     padding: 7px;
     border-radius: 8px;
     break-inside: avoid;
@@ -1475,14 +1477,14 @@ footer strong {
   }
 
   .report-visual .chart-card {
-    min-height: 178px;
+    min-height: 170px;
     padding: 7px;
   }
 
   .report-analysis {
-    padding: 8px 10px;
-    border-left-width: 2px;
-    border-radius: 0 7px 7px 0;
+    padding: 6px 9px 7px;
+    border-top-width: 2px;
+    border-radius: 0 0 7px 7px;
   }
 
   .report-analysis span {
