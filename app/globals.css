@@ -25,7 +25,10 @@ body {
     radial-gradient(circle at 85% 2%, rgba(237, 175, 127, 0.2), transparent 26rem),
     var(--paper);
   color: var(--ink);
-  font-family: Arial, "Microsoft YaHei", sans-serif;
+  font-family: "Segoe UI Variable Text", "Microsoft YaHei UI", "PingFang SC",
+    "Noto Sans CJK SC", Arial, sans-serif;
+  font-optical-sizing: auto;
+  text-rendering: optimizeLegibility;
 }
 
 button,
@@ -436,23 +439,28 @@ button {
 }
 
 .kpi-card span {
-  color: var(--muted);
-  font-size: 11px;
+  color: #52676e;
+  font-size: 12px;
   font-weight: 700;
+  letter-spacing: 0.015em;
 }
 
 .kpi-card strong {
   display: block;
-  margin: 16px 0 12px;
-  font-family: Georgia, serif;
-  font-size: 38px;
-  font-weight: 500;
-  letter-spacing: -0.04em;
+  margin: 15px 0 11px;
+  font-family: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI",
+    sans-serif;
+  font-size: 40px;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 650;
+  letter-spacing: -0.045em;
+  line-height: 1;
 }
 
 .kpi-card small {
   color: #879093;
-  font-size: 10px;
+  font-size: 11px;
+  line-height: 1.45;
 }
 
 .kpi-card.accent {
@@ -511,18 +519,22 @@ button {
   display: block;
   margin: 11px 0 8px;
   overflow: hidden;
-  font-family: Georgia, serif;
-  font-size: 20px;
-  font-weight: 500;
+  font-family: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI",
+    sans-serif;
+  font-size: 21px;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .insight-strip p {
   margin: 0;
-  color: var(--muted);
-  font-size: 10px;
-  line-height: 1.55;
+  color: #66777c;
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 .chart-card {
@@ -906,37 +918,44 @@ button {
 
 .report-sections {
   display: grid;
-  gap: 18px;
-  margin-top: 18px;
+  gap: 12px;
+  margin-top: 14px;
 }
 
 .report-section {
   display: grid;
-  grid-template-columns: 170px minmax(480px, 1.2fr) minmax(300px, 0.8fr);
-  gap: 20px;
+  grid-template-columns: minmax(420px, 0.95fr) minmax(320px, 1.05fr);
+  grid-template-areas:
+    "title title"
+    "visual analysis";
+  gap: 12px 16px;
   align-items: stretch;
-  padding: 20px;
+  padding: 15px;
   border: 1px solid var(--line);
-  border-radius: 17px;
+  border-radius: 15px;
   background: rgba(255, 255, 255, 0.5);
 }
 
 .report-section-title {
+  grid-area: title;
   display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  padding-top: 5px;
+  gap: 10px;
+  align-items: center;
+  padding-bottom: 9px;
+  border-bottom: 1px solid rgba(23, 42, 50, 0.1);
 }
 
 .report-section-title > span {
   color: var(--accent);
-  font-family: Georgia, serif;
-  font-size: 28px;
+  font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
 }
 
 .report-section-title small {
   display: block;
-  margin-top: 3px;
+  margin-top: 0;
   color: var(--muted);
   font-size: 8px;
   font-weight: 800;
@@ -945,23 +964,31 @@ button {
 }
 
 .report-section-title h3 {
-  margin: 8px 0 0;
-  font-family: Georgia, serif;
-  font-size: 24px;
-  font-weight: 500;
-  letter-spacing: -0.025em;
+  margin: 3px 0 0;
+  font-family: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI",
+    sans-serif;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.report-visual {
+  grid-area: visual;
+  min-width: 0;
 }
 
 .report-visual .chart-card {
-  height: 100%;
-  min-height: 360px;
+  height: auto;
+  min-height: 268px;
+  padding: 16px;
   border: 0;
   background: var(--card);
 }
 
 .report-analysis {
+  grid-area: analysis;
   align-self: stretch;
-  padding: 24px;
+  padding: 18px 20px;
   border-left: 3px solid var(--accent);
   border-radius: 0 12px 12px 0;
   background: #ede9df;
@@ -975,9 +1002,9 @@ button {
 }
 
 .report-analysis p {
-  margin: 16px 0 0;
+  margin: 10px 0 0;
   font-size: 13px;
-  line-height: 1.95;
+  line-height: 1.72;
 }
 
 .details-panel {
@@ -1179,11 +1206,15 @@ footer strong {
   }
 
   .report-section {
-    grid-template-columns: 150px 1fr;
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "title"
+      "visual"
+      "analysis";
   }
 
   .report-analysis {
-    grid-column: 1 / -1;
+    grid-column: auto;
   }
 }
 
@@ -1332,15 +1363,25 @@ footer strong {
 }
 
 @media print {
+  @page {
+    size: A4 landscape;
+    margin: 8mm;
+  }
+
   body {
     background: #fff;
+    color: #111;
+    font-size: 9px;
   }
 
   .app-shell {
     width: 100%;
+    max-width: none;
     padding: 0;
   }
 
+  .topbar,
+  .hero,
   .topbar nav,
   .privacy-pill,
   .upload-card,
@@ -1350,17 +1391,45 @@ footer strong {
     display: none !important;
   }
 
-  .hero {
+  .report-panel {
+    margin: 0;
+  }
+
+  .report-heading {
     display: block;
-    padding: 20px 0;
+    margin: 0 0 6px;
   }
 
-  .hero h1 {
-    font-size: 42px;
+  .report-heading h2 {
+    font-size: 20px;
   }
 
-  .hero-copy p {
-    max-width: none;
+  .report-heading p {
+    margin-top: 3px;
+    font-size: 8px;
+  }
+
+  .report-summary {
+    gap: 7px;
+    padding: 6px 10px;
+    border-radius: 7px;
+  }
+
+  .report-summary strong {
+    font-size: 15px;
+  }
+
+  .report-summary span {
+    font-size: 7px;
+  }
+
+  .report-summary i {
+    height: 18px;
+  }
+
+  .report-sections {
+    gap: 6px;
+    margin-top: 6px;
   }
 
   .charts-grid {
@@ -1368,16 +1437,162 @@ footer strong {
   }
 
   .chart-card {
+    min-height: 0;
+    padding: 8px;
+    border-radius: 7px;
     break-inside: avoid;
   }
 
   .report-section {
-    display: block;
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    grid-template-areas:
+      "title title"
+      "visual analysis";
+    gap: 5px 8px;
+    padding: 7px;
+    border-radius: 8px;
     break-inside: avoid;
+    page-break-inside: avoid;
   }
 
-  .report-section-title,
+  .report-section-title {
+    gap: 7px;
+    padding-bottom: 4px;
+  }
+
+  .report-section-title > span {
+    font-size: 14px;
+  }
+
+  .report-section-title small {
+    font-size: 6px;
+  }
+
+  .report-section-title h3 {
+    margin-top: 1px;
+    font-size: 12px;
+  }
+
+  .report-visual .chart-card {
+    min-height: 178px;
+    padding: 7px;
+  }
+
   .report-analysis {
-    margin: 12px 0;
+    padding: 8px 10px;
+    border-left-width: 2px;
+    border-radius: 0 7px 7px 0;
+  }
+
+  .report-analysis span {
+    font-size: 6px;
+  }
+
+  .report-analysis p {
+    margin-top: 4px;
+    font-size: 8px;
+    line-height: 1.48;
+  }
+
+  .chart-title {
+    margin-bottom: 7px;
+  }
+
+  .chart-title span {
+    font-size: 6px;
+  }
+
+  .chart-title h3 {
+    margin-top: 2px;
+    font-size: 12px;
+  }
+
+  .chart-title > strong {
+    padding: 2px 5px;
+    font-size: 7px;
+  }
+
+  .bars {
+    gap: 5px;
+  }
+
+  .bar-meta {
+    margin-bottom: 2px;
+    font-size: 7px;
+  }
+
+  .bar-track {
+    height: 4px;
+  }
+
+  .donut-layout {
+    min-height: 140px;
+    grid-template-columns: 92px 1fr;
+    gap: 10px;
+  }
+
+  .donut {
+    width: 92px;
+    height: 92px;
+  }
+
+  .donut > div {
+    width: 54px;
+    height: 54px;
+  }
+
+  .donut strong {
+    font-size: 15px;
+  }
+
+  .donut-legend {
+    gap: 5px;
+  }
+
+  .donut-legend > div {
+    grid-template-columns: 6px minmax(0, 1fr) auto;
+    gap: 5px;
+    font-size: 7px;
+  }
+
+  .donut-legend i {
+    width: 6px;
+    height: 6px;
+  }
+
+  .columns {
+    min-height: 140px;
+    gap: 4px;
+    padding-top: 2px;
+  }
+
+  .column-item {
+    grid-template-rows: 12px 1fr 22px;
+    gap: 3px;
+  }
+
+  .column-track {
+    height: 100px;
+  }
+
+  .column-value,
+  .column-item > span {
+    font-size: 6px;
+  }
+
+  .tag-cloud {
+    min-height: 140px;
+    gap: 4px;
+  }
+
+  .tag-cloud > span {
+    gap: 4px;
+    padding: 3px 5px;
+    font-size: 7px !important;
+  }
+
+  .tag-cloud b {
+    font-size: 6px;
   }
 }

@@ -9,13 +9,17 @@ const basePath =
     : "";
 
 const nextConfig: NextConfig = {
-  output: "export",
-  basePath,
-  assetPrefix: basePath,
-  trailingSlash: true,
   images: {
     unoptimized: true,
   },
+  ...(isGitHubPagesBuild
+    ? {
+        output: "export" as const,
+        basePath,
+        assetPrefix: basePath,
+        trailingSlash: true,
+      }
+    : {}),
 };
 
 export default nextConfig;

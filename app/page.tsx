@@ -300,7 +300,10 @@ function headersFor(headers: string[], aliases: string[]) {
 }
 
 function splitValue(value: unknown, key: DimensionKey) {
-  const text = String(value ?? "").trim();
+  const text = String(value ?? "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/(\d)\s*[_~]\s*(\d)/g, "$1–$2");
   if (!text) return [];
   if (key === "country" || key === "hours" || key === "education" || key === "experience") {
     return [text];
@@ -310,6 +313,27 @@ function splitValue(value: unknown, key: DimensionKey) {
     .map((part) => {
       const trimmed = part.trim();
       if (key === "language") return trimmed.replace(/\s*[:：]\s*.+$/, "").trim();
+      if (key === "projectType") {
+        const acronyms: Record<string, string> = {
+          ai: "AI",
+          asr: "ASR",
+          bpo: "BPO",
+          genai: "GenAI",
+          ios: "iOS",
+          llm: "LLM",
+          nlp: "NLP",
+          ocr: "OCR",
+          qa: "QA",
+          rlhf: "RLHF",
+          tts: "TTS",
+        };
+        return trimmed
+          .toLocaleLowerCase("en-US")
+          .replace(/\b[a-z][a-z0-9]*\b/g, (word) => {
+            if (acronyms[word]) return acronyms[word];
+            return word.charAt(0).toUpperCase() + word.slice(1);
+          });
+      }
       return trimmed;
     })
     .filter(Boolean);
@@ -514,12 +538,19 @@ function DonutChart({
 }) {
   const top = rows.slice(0, 6);
   const sum = top.reduce((value, row) => value + row.value, 0);
-  let cursor = 0;
-  const stops = top.map((row, index) => {
-    const start = cursor;
-    cursor += sum ? (row.value / sum) * 360 : 0;
-    return `${CHART_COLORS[index % CHART_COLORS.length]} ${start}deg ${cursor}deg`;
-  });
+  const stops = top.reduce<{ cursor: number; values: string[] }>(
+    (state, row, index) => {
+      const end = state.cursor + (sum ? (row.value / sum) * 360 : 0);
+      return {
+        cursor: end,
+        values: [
+          ...state.values,
+          `${CHART_COLORS[index % CHART_COLORS.length]} ${state.cursor}deg ${end}deg`,
+        ],
+      };
+    },
+    { cursor: 0, values: [] },
+  ).values;
   return (
     <article className="chart-card">
       <div className="chart-title">
