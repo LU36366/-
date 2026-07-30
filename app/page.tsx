@@ -335,12 +335,15 @@ function aggregate(rows: DataRow[], headers: string[], dimension: Dimension) {
 
 function scoreHeaderRow(row: unknown[]) {
   const values = row.map((value) => String(value ?? "").trim()).filter(Boolean);
-  const aliases = [
-    ...DIMENSIONS.flatMap((dimension) => dimension.aliases),
-    ...Object.values(META_ALIASES).flat(),
+  const fieldGroups = [
+    ...DIMENSIONS.map((dimension) => dimension.aliases),
+    ...Object.values(META_ALIASES),
   ];
-  const recognized = values.filter((value) =>
-    aliases.some((alias) => headerMatches(value, alias)),
+  // Count recognized field families, not repeated columns. A workbook can contain
+  // Project Type / Role columns for several projects, and duplicates must not make
+  // a small side table outrank the canonical Survey Pool.
+  const recognized = fieldGroups.filter((aliases) =>
+    values.some((value) => aliases.some((alias) => headerMatches(value, alias))),
   ).length;
   return recognized * 100 + values.length;
 }
@@ -376,10 +379,35 @@ function rowsFromSheet(sheet: XLSX.WorkSheet) {
 }
 
 function findBestSheet(workbook: XLSX.WorkBook) {
+  const canonicalName = workbook.SheetNames.find(
+    (name) => normalize(name) === "surveypool",
+  );
+  if (canonicalName) {
+    const canonical = rowsFromSheet(workbook.Sheets[canonicalName]);
+    if (canonical && canonical.rows.length) {
+      return { name: canonicalName, ...canonical, rank: Number.MAX_SAFE_INTEGER };
+    }
+  }
   const candidates = workbook.SheetNames.map((name) => {
     const parsed = rowsFromSheet(workbook.Sheets[name]);
-    const nameBoost = /survey\s*pool|survey responses|survey result/i.test(name) ? 500 : 0;
-    return parsed ? { name, ...parsed, rank: parsed.score + nameBoost + parsed.rows.length / 1000 } : null;
+    const normalizedName = normalize(name);
+    const nameBoost =
+      normalizedName === "surveypool"
+        ? 10000
+        : normalizedName.startsWith("surveypool")
+          ? 6000
+          : normalizedName.includes("surveypool")
+            ? 1800
+            : /survey responses|survey result/i.test(name)
+              ? 1200
+              : 0;
+    return parsed
+      ? {
+          name,
+          ...parsed,
+          rank: parsed.score + nameBoost + Math.min(parsed.rows.length, 10000) * 0.15,
+        }
+      : null;
   }).filter(Boolean) as Array<{
     name: string;
     headers: string[];
@@ -611,6 +639,79 @@ function DimensionChart({
   return <BarChart title={dimension.label} eyebrow={dimension.eyebrow} rows={rows} total={total} />;
 }
 
+function summarizeTop(
+  rows: { label: string; value: number }[],
+  total: number,
+  limit = 3,
+) {
+  return rows
+    .slice(0, limit)
+    .map((row) => `${row.label} ${row.value.toLocaleString()}人（${pct(row.value, total)}）`)
+    .join("、");
+}
+
+function countMatching(
+  rows: { label: string; value: number }[],
+  pattern: RegExp,
+) {
+  return rows
+    .filter((row) => pattern.test(row.label))
+    .reduce((sum, row) => sum + row.value, 0);
+}
+
+function buildNarrative(
+  dimension: Dimension,
+  rows: { label: string; value: number }[],
+  total: number,
+) {
+  if (!rows.length || !total) return "当前筛选范围内未识别到可用于分析的有效数据。";
+  const top = rows[0];
+  const topThree = rows.slice(0, 3).reduce((sum, row) => sum + row.value, 0);
+  const opening = `当前 Survey Pool 的${dimension.label}中，${top.label}规模最大，共${top.value.toLocaleString()}人（${pct(top.value, total)}）。`;
+
+  if (dimension.key === "country") {
+    return `${opening}其后主要为${summarizeTop(rows.slice(1), total, 3)}。前四个国家/地区合计覆盖${pct(rows.slice(0, 4).reduce((sum, row) => sum + row.value, 0), total)}的人才，资源池已覆盖${rows.length}个国家/地区，能够支持多区域及多语言项目的人才匹配。`;
+  }
+  if (dimension.key === "language") {
+    return `${opening}排名靠前的语言包括${summarizeTop(rows, total, 4)}。当前共识别${rows.length}种母语或外语能力，多选语言会分别计数，体现了人才库的多语种覆盖广度。`;
+  }
+  if (dimension.key === "langCountry") {
+    return `${opening}主要语种—国家组合为${summarizeTop(rows, total, 5)}。该维度可直接用于按目标市场定位可调配资源；同一人才拥有多个组合时会分别计数。`;
+  }
+  if (dimension.key === "hours") {
+    const fourPlus = rows
+      .filter((row) => !/(^|[^0-9])<\s*4|less than 4|低于4/i.test(row.label))
+      .reduce((sum, row) => sum + row.value, 0);
+    return `${opening}完整分布中，${summarizeTop(rows, total, 4)}。按已填写的工时区间估算，每日可投入4小时及以上的资源约${fourPlus.toLocaleString()}人（${pct(fourPlus, total)}），可作为项目排期与容量评估的主要参考。`;
+  }
+  if (dimension.key === "english") {
+    const b2Plus = countMatching(rows, /native|mother tongue|母语|c2|c1|b2/i);
+    const c1Plus = countMatching(rows, /native|mother tongue|母语|c2|c1/i);
+    return `${opening}B2及以上英语资源约${b2Plus.toLocaleString()}人（${pct(b2Plus, total)}），其中C1、C2或母语级资源约${c1Plus.toLocaleString()}人（${pct(c1Plus, total)}）。这部分人才可优先匹配对英文沟通和内容理解要求较高的项目。`;
+  }
+  if (dimension.key === "education") {
+    const bachelorPlus = countMatching(rows, /bachelor|master|doctor|phd|本科|硕士|博士/i);
+    return `${opening}主要学历层级为${summarizeTop(rows, total, 5)}。本科及以上学历资源约${bachelorPlus.toLocaleString()}人（${pct(bachelorPlus, total)}），能够为常规项目与高复杂度专业项目提供不同层次的人才储备。`;
+  }
+  if (dimension.key === "experience") {
+    const experienced = countMatching(rows, /3\s*[-–]\s*5|5\s*[-–]\s*10|>\s*5|more than 5|5\+|10\+|3 years or more|3年以上/i);
+    return `${opening}主要经验区间为${summarizeTop(rows, total, 4)}。明确标注3年以上经验的资源约${experienced.toLocaleString()}人（${pct(experienced, total)}），可作为中高级项目、质检和培训岗位的重点候选池。`;
+  }
+  if (dimension.key === "projectType" || dimension.key === "businessLine" || dimension.key === "dataType") {
+    return `${opening}前三类分别为${summarizeTop(rows, total, 3)}，合计覆盖${pct(topThree, total)}的人才。资源主要集中在头部方向，同时保留${rows.length}个细分类型，可结合项目需求进一步筛选匹配。`;
+  }
+  if (dimension.key === "role") {
+    return `${opening}主要角色包括${summarizeTop(rows, total, 6)}。该分布可用于快速识别 Labeler、QA、BPO QA、Trainer 等不同层级的人才储备，并支持按项目质量要求进行组合配置。`;
+  }
+  if (dimension.key === "domain") {
+    return `${opening}头部专业领域为${summarizeTop(rows, total, 5)}。当前共覆盖${rows.length}个专业方向，技术、语言、人文及业务类背景共同构成多元人才结构，可支撑专业领域项目的定向匹配。`;
+  }
+  if (dimension.key === "skill") {
+    return `${opening}高频技能包括${summarizeTop(rows, total, 6)}。当前共识别${rows.length}项软件或专业技能，可结合 Domain、语言与项目经验筛选复合型人才。`;
+  }
+  return `${opening}主要分布为${summarizeTop(rows, total, 5)}，前三项合计覆盖${pct(topThree, total)}的人才。该字段可与地域、语言及项目经验联动筛选，用于进一步定位目标人才群体。`;
+}
+
 export default function Home() {
   const [rows, setRows] = useState<DataRow[]>([]);
   const [headers, setHeaders] = useState<string[]>([]);
@@ -619,7 +720,7 @@ export default function Home() {
   const [uploadedAt, setUploadedAt] = useState<Date | null>(null);
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
-  const [tab, setTab] = useState<"overview" | "talent" | "details">("overview");
+  const [tab, setTab] = useState<"overview" | "talent" | "report" | "details">("overview");
   const [search, setSearch] = useState("");
   const [country, setCountry] = useState("");
   const [language, setLanguage] = useState("");
@@ -708,6 +809,22 @@ export default function Home() {
     [filteredRows, headers],
   );
 
+  const analysisSections = useMemo(
+    () =>
+      DIMENSIONS.filter((dimension) => filteredDimensionMap[dimension.key].length > 0).map(
+        (dimension) => ({
+          dimension,
+          rows: filteredDimensionMap[dimension.key],
+          narrative: buildNarrative(
+            dimension,
+            filteredDimensionMap[dimension.key],
+            filteredRows.length,
+          ),
+        }),
+      ),
+    [filteredDimensionMap, filteredRows.length],
+  );
+
   const coreKeys: DimensionKey[] = ["country", "language", "hours", "education", "experience"];
   const completeness = rows.length
     ? Math.round(
@@ -788,6 +905,26 @@ export default function Home() {
     downloadBlob(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }), "Survey-Pool-筛选明细.csv");
   };
 
+  const downloadAnalysis = () => {
+    const content = [
+      "Survey Pool 人力画像分析报告",
+      `数据文件：${fileName}`,
+      `工作表：${sheetName}`,
+      `分析人数：${filteredRows.length.toLocaleString()}`,
+      `生成时间：${new Date().toLocaleString("zh-CN")}`,
+      "",
+      ...analysisSections.flatMap((section, index) => [
+        `${index + 1}. ${section.dimension.label}`,
+        section.narrative,
+        "",
+      ]),
+    ].join("\r\n");
+    downloadBlob(
+      new Blob(["\uFEFF", content], { type: "text/plain;charset=utf-8" }),
+      `Survey-Pool-分析报告-${new Date().toISOString().slice(0, 10)}.txt`,
+    );
+  };
+
   const dropFile = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDragging(false);
@@ -818,6 +955,9 @@ export default function Home() {
           </button>
           <button className={tab === "talent" ? "active" : ""} onClick={() => setTab("talent")}>
             人才画像
+          </button>
+          <button className={tab === "report" ? "active" : ""} onClick={() => setTab("report")}>
+            分析报告
           </button>
           <button className={tab === "details" ? "active" : ""} onClick={() => setTab("details")}>
             明细数据
@@ -1058,6 +1198,62 @@ export default function Home() {
                   rows={filteredDimensionMap[focusDimension].slice(0, 20)}
                   total={filteredRows.length}
                 />
+              </div>
+            </section>
+          )}
+
+          {tab === "report" && (
+            <section className="report-panel">
+              <div className="section-heading report-heading">
+                <div>
+                  <span>AUTO-GENERATED MANAGEMENT BRIEF</span>
+                  <h2>人力画像（Survey Pool）分析报告</h2>
+                  <p>
+                    根据当前筛选后的 {filteredRows.length.toLocaleString()} 条记录自动生成；
+                    文字中的人数和占比与上方筛选条件同步变化。
+                  </p>
+                </div>
+                <div className="actions">
+                  <button onClick={downloadAnalysis}>下载文字报告</button>
+                  <button className="primary" onClick={() => window.print()}>打印 / PDF</button>
+                </div>
+              </div>
+              <div className="report-summary">
+                <strong>{filteredRows.length.toLocaleString()}</strong>
+                <span>本次分析人才数</span>
+                <i />
+                <strong>{analysisSections.length}</strong>
+                <span>已生成分析维度</span>
+                <i />
+                <strong>{filteredDimensionMap.country.length}</strong>
+                <span>覆盖国家 / 地区</span>
+                <i />
+                <strong>{filteredDimensionMap.language.length}</strong>
+                <span>识别语言</span>
+              </div>
+              <div className="report-sections">
+                {analysisSections.map((section, index) => (
+                  <article className="report-section" key={section.dimension.key}>
+                    <div className="report-section-title">
+                      <span>{String(index + 1).padStart(2, "0")}</span>
+                      <div>
+                        <small>{section.dimension.eyebrow}</small>
+                        <h3>{section.dimension.label}</h3>
+                      </div>
+                    </div>
+                    <div className="report-visual">
+                      <DimensionChart
+                        dimension={section.dimension}
+                        rows={section.rows}
+                        total={filteredRows.length}
+                      />
+                    </div>
+                    <div className="report-analysis">
+                      <span>数据解读</span>
+                      <p>{section.narrative}</p>
+                    </div>
+                  </article>
+                ))}
               </div>
             </section>
           )}
