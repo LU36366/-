@@ -534,6 +534,8 @@ function buildAnalysisHtml({
   occupied,
   newTalent,
   sections,
+  chartImages,
+  overviewImage,
 }: {
   fileName: string;
   sheetName: string;
@@ -542,6 +544,8 @@ function buildAnalysisHtml({
   occupied: number | null;
   newTalent: number | null;
   sections: ReportSectionData[];
+  chartImages: EmailChartImage[];
+  overviewImage: EmailOverviewImage;
 }) {
   const available = occupied === null ? null : Math.max(total - occupied, 0);
   const occupiedRate = occupied === null || !total ? "待填写" : pct(occupied, total);
@@ -555,6 +559,7 @@ function buildAnalysisHtml({
     ["已占用人数", occupied === null ? "待填写" : occupied.toLocaleString()],
     ["占用率", occupiedRate],
   ];
+  const chartByKey = new Map(chartImages.map((chart) => [chart.key, chart]));
   const reportSections = sections
     .map((section, index) => {
       const limit = section.dimension.key === "domain" ? 20 : section.dimension.key === "country" ? 15 : 10;
@@ -572,6 +577,14 @@ function buildAnalysisHtml({
             </div>`,
         )
         .join("");
+      const chart = chartByKey.get(section.dimension.key);
+      const chartType = ["hours", "english", "education"].includes(
+        section.dimension.key,
+      )
+        ? "环形图"
+        : section.dimension.key === "experience"
+          ? "柱状图"
+          : "横向条形图";
       return `
         <section class="report-section">
           <div class="section-number">${String(index + 1).padStart(2, "0")}</div>
@@ -580,8 +593,12 @@ function buildAnalysisHtml({
             <h2>${escapeHtml(section.dimension.label)}</h2>
           </div>
           <figure>
-            <figcaption>${escapeHtml(section.dimension.label)} · 人数及占当前分析样本比例</figcaption>
-            <div class="bars">${bars || '<p class="empty">当前文件未识别到该字段。</p>'}</div>
+            <figcaption>${escapeHtml(section.dimension.label)} · ${chartType} · 人数及占当前分析样本比例</figcaption>
+            ${
+              chart
+                ? `<img class="chart-image" src="data:image/png;base64,${chart.base64}" alt="${escapeHtml(section.dimension.label)}${chartType}">`
+                : `<div class="bars">${bars || '<p class="empty">当前文件未识别到该字段。</p>'}</div>`
+            }
           </figure>
           <div class="analysis">
             <strong>数据解读</strong>
@@ -619,6 +636,10 @@ function buildAnalysisHtml({
     .section-number{position:absolute;top:19px;right:22px;color:#d8d2c7;font-family:Georgia,serif;font-size:28px}
     figure{margin:18px 0 0;padding:18px;border:1px solid #ebe6dc;background:#fff}
     figcaption{margin-bottom:14px;color:var(--muted);font-size:11px}
+    .overview-snapshot{margin:14px 0;padding:18px;border:1px solid var(--line);background:var(--card)}
+    .overview-snapshot h2{margin:4px 0 12px;font-size:22px}
+    .overview-snapshot img,.chart-image{display:block;width:100%;height:auto;background:#fff}
+    .chart-image{max-width:900px;margin:0 auto}
     .bars{display:grid;gap:9px}
     .bar-label{display:flex;justify-content:space-between;gap:16px;margin-bottom:4px;font-size:12px}
     .bar-label span{overflow-wrap:anywhere}
@@ -648,6 +669,11 @@ function buildAnalysisHtml({
         <span>生成时间：${escapeHtml(new Date().toLocaleString("zh-CN"))}</span>
       </div>
     </header>
+    <section class="overview-snapshot">
+      <small>SECTION 1 · LOADED DATA OVERVIEW</small>
+      <h2>1、已载入数据的总览</h2>
+      <img src="data:image/png;base64,${overviewImage.base64}" alt="已载入 Survey Pool 数据的总览网页快照">
+    </section>
     <div class="kpis">${cards
       .map(([label, value]) => `<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`)
       .join("")}</div>
@@ -1744,7 +1770,29 @@ export default function Home() {
       ? "待填写"
       : pct(exportOccupancy, filteredRows.length);
 
-  const currentAnalysisHtml = () =>
+  const createCurrentOverviewImage = () =>
+    createEmailOverviewImage({
+      fileName,
+      sheetName,
+      rowCount: rows.length,
+      filteredCount: filteredRows.length,
+      headerCount: headers.length,
+      updatedAt: uploadedAt,
+      countryCount: filteredDimensionMap.country.length,
+      languageCount: filteredDimensionMap.language.length,
+      projectPeople,
+      completeness,
+      countryRows: filteredDimensionMap.country,
+      englishRows: filteredDimensionMap.english,
+      experienceRows: filteredDimensionMap.experience,
+    });
+
+  const currentAnalysisHtml = (
+    chartImages = analysisSections.map((section) =>
+      createEmailChartImage(section, filteredRows.length),
+    ),
+    overviewImage = createCurrentOverviewImage(),
+  ) =>
     buildAnalysisHtml({
       fileName,
       sheetName,
@@ -1753,6 +1801,8 @@ export default function Home() {
       occupied: exportOccupancy,
       newTalent: exportNewTalent,
       sections: analysisSections,
+      chartImages,
+      overviewImage,
     });
 
   const downloadAnalysis = () => {
@@ -1770,25 +1820,11 @@ export default function Home() {
         ? "本周新增人数待填写"
         : `本周 Survey Pool 新增 ${exportNewTalent.toLocaleString()} 人`;
     const subject = `Survey Pool Weekly Report (${reportPeriod})`;
-    const detailHtml = currentAnalysisHtml();
     const inlineCharts = analysisSections.map((section) =>
       createEmailChartImage(section, filteredRows.length),
     );
-    const overviewImage = createEmailOverviewImage({
-      fileName,
-      sheetName,
-      rowCount: rows.length,
-      filteredCount: filteredRows.length,
-      headerCount: headers.length,
-      updatedAt: uploadedAt,
-      countryCount: filteredDimensionMap.country.length,
-      languageCount: filteredDimensionMap.language.length,
-      projectPeople,
-      completeness,
-      countryRows: filteredDimensionMap.country,
-      englishRows: filteredDimensionMap.english,
-      experienceRows: filteredDimensionMap.experience,
-    });
+    const overviewImage = createCurrentOverviewImage();
+    const detailHtml = currentAnalysisHtml(inlineCharts, overviewImage);
     const chartByKey = new Map(inlineCharts.map((chart) => [chart.key, chart]));
     const sectionText = analysisSections
       .map((section, index) => {
