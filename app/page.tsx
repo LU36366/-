@@ -1688,32 +1688,6 @@ function buildEnglishNarrative(
   return `${label} is led by ${top.label}, with ${top.value.toLocaleString()} people (${pct(top.value, total)}). The leading categories are ${topItems}. The top three categories represent ${pct(topThree, total)} of the current analysis base. ${coverage} This distribution can be combined with language, location and project-experience filters when selecting candidates for project staffing.`;
 }
 
-function grayscaleEmailChartImage(
-  chart: EmailChartImage,
-): Promise<EmailChartImage> {
-  return new Promise((resolve) => {
-    const image = new Image();
-    image.onload = () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = image.naturalWidth;
-      canvas.height = image.naturalHeight;
-      const context = canvas.getContext("2d");
-      if (!context) {
-        resolve(chart);
-        return;
-      }
-      context.filter = "grayscale(1)";
-      context.drawImage(image, 0, 0);
-      resolve({
-        ...chart,
-        base64: canvas.toDataURL("image/png").split(",")[1],
-      });
-    };
-    image.onerror = () => resolve(chart);
-    image.src = `data:image/png;base64,${chart.base64}`;
-  });
-}
-
 function buildBilingualClipboardReport({
   sections,
   chartImages,
@@ -1727,7 +1701,7 @@ function buildBilingualClipboardReport({
       const chart = chartByKey.get(section.dimension.key);
       return `<section style="margin:0 0 20px;color:#000;background:#fff;font-family:Arial,'Microsoft YaHei',sans-serif">
         <h2 style="margin:0 0 8px;color:#000;background:none;font-size:18px;line-height:1.35;font-weight:700">${escapeHtml(section.englishLabel)}</h2>
-        ${chart ? `<img src="data:image/png;base64,${chart.base64}" alt="${escapeHtml(section.englishLabel)}" style="display:block;width:100%;max-width:760px;height:auto;margin:0 0 9px;filter:grayscale(1)">` : ""}
+        ${chart ? `<img src="data:image/png;base64,${chart.base64}" alt="${escapeHtml(section.englishLabel)}" style="display:block;width:100%;max-width:760px;height:auto;margin:0 0 9px">` : ""}
         <p style="margin:0 0 7px;color:#000;background:none;font-size:14px;line-height:1.65">${escapeHtml(section.narrative)}</p>
         <p lang="en" style="margin:0;color:#000;background:none;font-size:14px;line-height:1.65">${escapeHtml(section.englishNarrative)}</p>
       </section>`;
@@ -1903,7 +1877,7 @@ function buildBilingualTalentProfileHtml({
     .finding{margin:0 0 22px;break-inside:avoid}
     .finding h2{margin:0 0 8px;color:#000;background:none;font-size:18px;line-height:1.35}
     figure{margin:0 0 9px;padding:0;background:#fff}
-    figure img{display:block;width:100%;height:auto;max-width:760px;filter:grayscale(1)}
+    figure img{display:block;width:100%;height:auto;max-width:760px}
     .analysis{margin:0;padding:0;background:none}
     .analysis p{margin:0 0 7px;color:#000;background:none;font-size:14px;line-height:1.65}
     .empty{color:#000}
@@ -1946,6 +1920,7 @@ export default function Home() {
   const [occupiedHeadcount, setOccupiedHeadcount] = useState("");
   const [weeklyNewTalent, setWeeklyNewTalent] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
+  const [copiedChartKey, setCopiedChartKey] = useState<DimensionKey | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const loadRows = (nextRows: DataRow[], nextHeaders: string[], name: string, sheet: string) => {
@@ -2250,19 +2225,17 @@ export default function Home() {
   const createBilingualChartImages = async () =>
     Promise.all(
       bilingualSections.map((section) =>
-        grayscaleEmailChartImage(
-          createEmailChartImage(
-            {
-              dimension: {
-                ...section.dimension,
-                label: section.englishLabel,
-                eyebrow: section.englishEyebrow,
-              },
-              rows: section.rows,
-              narrative: section.narrative,
+        createEmailChartImage(
+          {
+            dimension: {
+              ...section.dimension,
+              label: section.englishLabel,
+              eyebrow: section.englishEyebrow,
             },
-            filteredRows.length,
-          ),
+            rows: section.rows,
+            narrative: section.narrative,
+          },
+          filteredRows.length,
         ),
       ),
     );
@@ -2310,6 +2283,35 @@ export default function Home() {
       }
     }
     window.setTimeout(() => setCopyStatus(""), 3200);
+  };
+
+  const copyBilingualChartImage = async (
+    section: BilingualReportSectionData,
+  ) => {
+    const chart = createEmailChartImage(
+      {
+        dimension: {
+          ...section.dimension,
+          label: section.englishLabel,
+          eyebrow: section.englishEyebrow,
+        },
+        rows: section.rows,
+        narrative: section.narrative,
+      },
+      filteredRows.length,
+    );
+    try {
+      const response = await fetch(`data:image/png;base64,${chart.base64}`);
+      const imageBlob = await response.blob();
+      await navigator.clipboard.write([
+        new ClipboardItem({ "image/png": imageBlob }),
+      ]);
+      setCopiedChartKey(section.dimension.key);
+      window.setTimeout(() => setCopiedChartKey(null), 2200);
+    } catch {
+      setCopyStatus("图片复制失败，请使用“复制全部内容”");
+      window.setTimeout(() => setCopyStatus(""), 3200);
+    }
   };
 
   const downloadWeeklyEmail = () => {
@@ -2904,6 +2906,12 @@ export default function Home() {
                   <article className="report-section bilingual-report-section" key={section.dimension.key}>
                     <div className="report-section-title">
                       <h3>{section.englishLabel}</h3>
+                      <button
+                        className="copy-chart-button"
+                        onClick={() => copyBilingualChartImage(section)}
+                      >
+                        {copiedChartKey === section.dimension.key ? "图片已复制" : "复制图片"}
+                      </button>
                     </div>
                     <div className="report-visual">
                       <ReportDimensionChart
