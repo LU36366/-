@@ -2069,8 +2069,6 @@ export default function Home() {
     const inlineCharts = analysisSections.map((section) =>
       createEmailChartImage(section, filteredRows.length),
     );
-    const overviewImage = createCurrentOverviewImage();
-    const detailHtml = currentAnalysisHtml(inlineCharts, overviewImage);
     const chartByKey = new Map(inlineCharts.map((chart) => [chart.key, chart]));
     const sectionText = analysisSections
       .map((section, index) => {
@@ -2099,11 +2097,7 @@ export default function Home() {
     const textBody = [
       "Hi all,",
       "",
-      "请查看本周 Survey Pool 人才库占用情况与人力画像分析。详细图文报告及在线看板快捷方式已放在附件中。",
-      "",
-      "1、Survey Pool 数据总览",
-      `已载入文件：${fileName} | 工作表：${sheetName} | 原始 ${rows.length.toLocaleString()} 行 | 当前分析 ${filteredRows.length.toLocaleString()} 人 | ${headers.length} 个字段`,
-      "邮件 HTML 正文中已粘贴本次上传数据的总览快照。",
+      "请查看本周 Survey Pool 人才库占用情况与人力画像分析。",
       "",
       "2、人才库占用报告",
       "Week | Total HCs | Occupied | Available | Occupied Rate | Comment",
@@ -2113,8 +2107,6 @@ export default function Home() {
       "",
       "3、人力画像（Survey Pool）分析报告",
       sectionText,
-      "",
-      `在线数据看板：${PUBLIC_DASHBOARD_URL}`,
       "",
       "Best Regards,",
     ].join("\r\n");
@@ -2144,17 +2136,7 @@ export default function Home() {
       <div style="max-width:820px;margin:0 auto;padding:28px">
         <div style="padding:28px;background:#ffffff;border-top:5px solid #172a32">
           <p style="margin:0 0 16px">Hi all,</p>
-          <p style="margin:0 0 22px;line-height:1.7">请查看本周 Survey Pool 人才库占用情况与人力画像分析。邮件中的总览与图表均已载入本次上传文件的数据。</p>
-          <div style="margin:0 0 24px">
-            <p style="margin:0 0 5px;color:#ee6b4d;font-size:11px;font-weight:700;letter-spacing:.1em">01 · SURVEY POOL OVERVIEW</p>
-            <h2 style="margin:0 0 8px;font-size:20px">1、已载入数据的总览</h2>
-            <p style="margin:0 0 10px;color:#66777c;font-size:12px;line-height:1.65">
-              数据文件：${escapeHtml(fileName)} · 工作表：${escapeHtml(sheetName)} ·
-              原始 ${rows.length.toLocaleString()} 行 · 当前分析 ${filteredRows.length.toLocaleString()} 人 · ${headers.length} 个字段
-            </p>
-            <img src="cid:${overviewImage.cid}" alt="已载入 Survey Pool 数据的总览网页快照" width="760" style="display:block;width:100%;max-width:760px;height:auto;border:1px solid #d9d4ca;background:#f5f2ea">
-            <p style="margin:8px 0 0;color:#66777c;font-size:11px">此快照已包含本次上传文件的数据；随邮件附带的 HTML 总览同样无需再次上传文件。</p>
-          </div>
+          <p style="margin:0 0 22px;line-height:1.7">请查看本周 Survey Pool 人才库占用情况与人力画像分析。</p>
           <h2 style="margin:0 0 12px;font-size:20px">2、人才库占用报告</h2>
           <table style="width:100%;border-collapse:collapse;font-size:12px">
             <tr style="background:#172a32;color:#fff">
@@ -2174,17 +2156,13 @@ export default function Home() {
           <h2 style="margin:28px 0 8px;font-size:20px">3、人力画像（Survey Pool）分析报告</h2>
           <p style="margin:0;color:#66777c;font-size:12px">基于当前 Survey Pool 共 ${filteredRows.length.toLocaleString()} 条记录自动生成。</p>
           ${sectionHtml}
-          <p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #ded9ce">在线数据看板：<a href="${PUBLIC_DASHBOARD_URL}" style="color:#287f76">${PUBLIC_DASHBOARD_URL}</a></p>
           <p style="margin:24px 0 0">Best Regards,</p>
         </div>
       </div>
     </body></html>`;
-    const boundary = `survey-pool-${now.getTime()}`;
     const alternativeBoundary = `survey-pool-alt-${now.getTime()}`;
     const relatedBoundary = `survey-pool-related-${now.getTime()}`;
-    const htmlFilename = `survey-pool-loaded-overview-${now.toISOString().slice(0, 10)}.html`;
-    const shortcut = `[InternetShortcut]\r\nURL=${PUBLIC_DASHBOARD_URL}\r\n`;
-    const inlineChartParts = [overviewImage, ...inlineCharts].flatMap((chart) => [
+    const inlineChartParts = inlineCharts.flatMap((chart) => [
       `--${relatedBoundary}`,
       `Content-Type: image/png; name="${chart.filename}"`,
       "Content-Transfer-Encoding: base64",
@@ -2198,9 +2176,6 @@ export default function Home() {
       `Subject: =?UTF-8?B?${encodeBase64Utf8(subject)}?=`,
       "X-Unsent: 1",
       "MIME-Version: 1.0",
-      `Content-Type: multipart/mixed; boundary="${boundary}"`,
-      "",
-      `--${boundary}`,
       `Content-Type: multipart/alternative; boundary="${alternativeBoundary}"`,
       "",
       `--${alternativeBoundary}`,
@@ -2219,19 +2194,6 @@ export default function Home() {
       ...inlineChartParts,
       `--${relatedBoundary}--`,
       `--${alternativeBoundary}--`,
-      `--${boundary}`,
-      `Content-Type: text/html; name="${htmlFilename}"`,
-      "Content-Transfer-Encoding: base64",
-      `Content-Disposition: attachment; filename="${htmlFilename}"`,
-      "",
-      wrapMimeBase64(detailHtml),
-      `--${boundary}`,
-      'Content-Type: application/internet-shortcut; name="Survey-Pool-Dashboard.url"',
-      "Content-Transfer-Encoding: base64",
-      'Content-Disposition: attachment; filename="Survey-Pool-Dashboard.url"',
-      "",
-      wrapMimeBase64(shortcut),
-      `--${boundary}--`,
       "",
     ].join("\r\n");
     downloadBlob(
@@ -2538,7 +2500,7 @@ export default function Home() {
                 <div>
                   <span>EMAIL REPORT SETTINGS</span>
                   <strong>周报邮件信息</strong>
-                  <p>邮件正文包含占用表、多维数据图与文字解读；填写占用数据后即可导出 .eml 草稿。</p>
+                  <p>邮件正文只包含占用信息、多维数据图与纯文本解读，不附带网页或网站链接。</p>
                 </div>
                 <label>
                   <span>周报周期</span>
