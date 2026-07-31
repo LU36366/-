@@ -1561,6 +1561,160 @@ function buildNarrative(
   return `${opening}主要分布为${summarizeTop(rows, total, 5)}，前三项合计覆盖${pct(topThree, total)}的人才。该字段可与地域、语言及项目经验联动筛选，用于进一步定位目标人才群体。`;
 }
 
+const ENGLISH_REPORT_LABELS: Partial<Record<DimensionKey, string>> = {
+  hours: "Daily Availability",
+  english: "English Proficiency",
+  experience: "Years of Work Experience",
+  businessLine: "Business Line",
+  education: "Education",
+  country: "Country / Region",
+  domain: "Major / Domain",
+};
+
+const ENGLISH_REPORT_EYEBROWS: Partial<Record<DimensionKey, string>> = {
+  hours: "WORKING HOURS",
+  english: "ENGLISH LEVEL",
+  experience: "WORK EXPERIENCE",
+  businessLine: "BUSINESS LINE",
+  education: "EDUCATION",
+  country: "RESIDENT COUNTRY / REGION",
+  domain: "MAJOR / DOMAIN",
+};
+
+function buildEnglishNarrative(
+  dimension: Dimension,
+  rows: { label: string; value: number }[],
+  total: number,
+) {
+  if (!rows.length || !total) {
+    return `No usable ${ENGLISH_REPORT_LABELS[dimension.key] ?? dimension.label.toLowerCase()} data was identified in the current Survey Pool.`;
+  }
+  const top = rows[0];
+  const topThree = rows.slice(0, 3).reduce((sum, row) => sum + row.value, 0);
+  const topItems = rows
+    .slice(0, 5)
+    .map(
+      (row) =>
+        `${row.label} (${row.value.toLocaleString()}, ${pct(row.value, total)})`,
+    )
+    .join(", ");
+  const label = ENGLISH_REPORT_LABELS[dimension.key] ?? dimension.label;
+  const coverage =
+    dimension.key === "country"
+      ? `The pool currently covers ${rows.length.toLocaleString()} reported countries or regions.`
+      : `The analysis identified ${rows.length.toLocaleString()} reported categories in this dimension.`;
+  return `${label} is led by ${top.label}, with ${top.value.toLocaleString()} people (${pct(top.value, total)}). The leading categories are ${topItems}. The top three categories represent ${pct(topThree, total)} of the current analysis base. ${coverage} This distribution can be combined with language, location and project-experience filters when selecting candidates for project staffing.`;
+}
+
+function buildEnglishTalentProfileHtml({
+  fileName,
+  sheetName,
+  total,
+  sections,
+  chartImages,
+}: {
+  fileName: string;
+  sheetName: string;
+  total: number;
+  sections: ReportSectionData[];
+  chartImages: EmailChartImage[];
+}) {
+  const chartByKey = new Map(chartImages.map((chart) => [chart.key, chart]));
+  const sectionHtml = sections
+    .map((section, index) => {
+      const chart = chartByKey.get(section.dimension.key);
+      const chartType = ["hours", "english", "education"].includes(
+        section.dimension.key,
+      )
+        ? "Donut chart"
+        : section.dimension.key === "experience"
+          ? "Column chart"
+          : "Horizontal bar chart";
+      return `
+        <section class="finding">
+          <div class="section-title">
+            <span>03.${index + 1}</span>
+            <div>
+              <small>${escapeHtml(section.dimension.eyebrow)}</small>
+              <h2>${escapeHtml(section.dimension.label)}</h2>
+            </div>
+          </div>
+          <figure>
+            <figcaption>${chartType} · Headcount and share of the current Survey Pool analysis base (n=${total.toLocaleString()})</figcaption>
+            ${
+              chart
+                ? `<img src="data:image/png;base64,${chart.base64}" alt="${escapeHtml(section.dimension.label)} ${chartType}">`
+                : '<p class="empty">No usable data was identified for this dimension.</p>'
+            }
+          </figure>
+          <div class="analysis">
+            <strong>ANALYSIS</strong>
+            <p>${escapeHtml(section.narrative)}</p>
+          </div>
+        </section>`;
+    })
+    .join("");
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Survey Pool Talent Profile Analysis Report</title>
+  <style>
+    :root{--ink:#172a32;--muted:#66777c;--line:#ded9ce;--paper:#f7f4ec;--card:#fffdf9;--accent:#ee6b4d}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--paper);color:var(--ink);font-family:"Segoe UI",Arial,sans-serif}
+    main{width:min(980px,calc(100% - 32px));margin:32px auto 72px}
+    header,.summary,.finding{padding:24px;border:1px solid var(--line);background:var(--card)}
+    header{border-top:5px solid var(--ink)}
+    header small,.section-title small{color:var(--accent);font-size:10px;font-weight:800;letter-spacing:.13em}
+    h1{margin:10px 0 8px;font-family:Georgia,"Times New Roman",serif;font-size:40px;font-weight:500;line-height:1.08}
+    header p,.meta{color:var(--muted);font-size:12px;line-height:1.65}
+    .meta{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px}
+    .summary{margin-top:14px}
+    .summary h2{margin:0 0 10px;font-size:20px}
+    .summary p{margin:6px 0;font-size:13px;line-height:1.65}
+    .finding{margin-top:14px;break-inside:avoid}
+    .section-title{display:flex;align-items:center;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+    .section-title>span{color:var(--accent);font-family:Georgia,serif;font-size:23px}
+    .section-title h2{margin:4px 0 0;font-size:23px}
+    figure{margin:16px 0 0;padding:16px;border:1px solid #ebe6dc;background:#fff}
+    figcaption{margin-bottom:12px;color:var(--muted);font-size:11px}
+    figure img{display:block;width:100%;height:auto;max-width:900px;margin:0 auto}
+    .analysis{margin-top:10px;padding:15px 18px;border-top:3px solid var(--accent);background:#eeeadf}
+    .analysis strong{color:#b74f38;font-size:10px;letter-spacing:.12em}
+    .analysis p{margin:8px 0 0;font-size:13px;line-height:1.75}
+    .empty{color:var(--muted)}
+    @media(max-width:720px){main{width:min(100% - 16px,980px);margin-top:8px}header,.summary,.finding{padding:16px}h1{font-size:31px}}
+    @media print{@page{size:A4 landscape;margin:9mm}body{background:#fff}main{width:100%;margin:0}.finding{break-inside:avoid;page-break-inside:avoid}}
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <small>SECTION 03 · SURVEY POOL TALENT PROFILE</small>
+      <h1>03 Talent Profile (Survey Pool) Analysis Report</h1>
+      <p>This English report covers the talent-profile section only. It excludes the talent-pool occupancy report and uses the current Survey Pool and active filters.</p>
+      <div class="meta">
+        <span>Data file: ${escapeHtml(fileName)}</span>
+        <span>Worksheet: ${escapeHtml(sheetName)}</span>
+        <span>Analysis base: ${total.toLocaleString()} records</span>
+        <span>Generated: ${escapeHtml(new Date().toLocaleString("en-GB"))}</span>
+      </div>
+    </header>
+    <section class="summary">
+      <h2>Executive Summary</h2>
+      <p><strong>Scope.</strong> This report profiles ${total.toLocaleString()} current Survey Pool records across ${sections.length} available talent dimensions.</p>
+      <p><strong>Reading guide.</strong> Donut charts show composition, the work-experience column chart compares ordered experience bands, and horizontal bars rank business lines, countries or regions, and professional domains.</p>
+      <p><strong>Use.</strong> The findings provide a staffing overview and should be combined with the dashboard filters and record-level review before final candidate selection.</p>
+    </section>
+    ${sectionHtml}
+  </main>
+</body>
+</html>`;
+}
+
 export default function Home() {
   const [rows, setRows] = useState<DataRow[]>([]);
   const [headers, setHeaders] = useState<string[]>([]);
@@ -1810,6 +1964,43 @@ export default function Home() {
     downloadBlob(
       new Blob(["\uFEFF", content], { type: "text/html;charset=utf-8" }),
       `Survey-Pool-图文分析报告-${new Date().toISOString().slice(0, 10)}.html`,
+    );
+  };
+
+  const downloadEnglishTalentProfile = () => {
+    const englishSections = analysisSections.map((section) => {
+      const dimension = {
+        ...section.dimension,
+        label:
+          ENGLISH_REPORT_LABELS[section.dimension.key] ??
+          section.dimension.label,
+        eyebrow:
+          ENGLISH_REPORT_EYEBROWS[section.dimension.key] ??
+          section.dimension.eyebrow,
+      };
+      return {
+        dimension,
+        rows: section.rows,
+        narrative: buildEnglishNarrative(
+          dimension,
+          section.rows,
+          filteredRows.length,
+        ),
+      };
+    });
+    const englishCharts = englishSections.map((section) =>
+      createEmailChartImage(section, filteredRows.length),
+    );
+    const content = buildEnglishTalentProfileHtml({
+      fileName,
+      sheetName,
+      total: filteredRows.length,
+      sections: englishSections,
+      chartImages: englishCharts,
+    });
+    downloadBlob(
+      new Blob(["\uFEFF", content], { type: "text/html;charset=utf-8" }),
+      `Survey-Pool-Talent-Profile-Analysis-EN-${new Date().toISOString().slice(0, 10)}.html`,
     );
   };
 
@@ -2283,7 +2474,9 @@ export default function Home() {
                 <div className="actions">
                   <button onClick={downloadAnalysis}>下载图文附件</button>
                   <button onClick={downloadWeeklyEmail}>导出周报邮件</button>
-                  <button className="primary" onClick={() => window.print()}>打印 / PDF</button>
+                  <button className="primary" onClick={downloadEnglishTalentProfile}>
+                    英文版人力画像分析报告
+                  </button>
                 </div>
               </div>
               <div className="email-settings">
