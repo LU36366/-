@@ -635,6 +635,9 @@ function TagCloud({
 }) {
   const top = rows.slice(0, 22);
   const max = Math.max(...top.map((row) => row.value), 1);
+  const min = Math.min(...top.map((row) => row.value), max);
+  const logMin = Math.log1p(min);
+  const logRange = Math.max(Math.log1p(max) - logMin, 1);
   return (
     <article className="chart-card">
       <div className="chart-title">
@@ -642,19 +645,28 @@ function TagCloud({
         <strong>{rows.length} 项</strong>
       </div>
       {top.length ? (
-        <div className="tag-cloud">
-          {top.map((row, index) => (
-            <span
-              key={row.label}
-              style={{
-                fontSize: `${11 + (row.value / max) * 8}px`,
-                borderColor: CHART_COLORS[index % CHART_COLORS.length],
-              }}
-              title={`${row.label}: ${row.value}`}
-            >
-              {row.label}<b>{row.value}</b>
-            </span>
-          ))}
+        <div className="tag-cloud" role="list" aria-label={`${title}词云，字号按人数缩放`}>
+          {top.map((row, index) => {
+            const weight = (Math.log1p(row.value) - logMin) / logRange;
+            const fontSize = 12 + Math.sqrt(Math.max(weight, 0)) * 28;
+            const fontWeight = Math.round(520 + weight * 260);
+            return (
+              <span
+                key={row.label}
+                role="listitem"
+                style={{
+                  color: CHART_COLORS[index % CHART_COLORS.length],
+                  fontSize: `${fontSize.toFixed(1)}px`,
+                  fontWeight,
+                }}
+                title={`${row.label}：${row.value.toLocaleString()} 人`}
+                aria-label={`${row.label}，${row.value.toLocaleString()} 人`}
+              >
+                <span>{row.label}</span>
+                <b>{row.value.toLocaleString()}</b>
+              </span>
+            );
+          })}
         </div>
       ) : (
         <div className="chart-empty"><span>—</span><p>当前文件未识别到该字段</p></div>
