@@ -668,24 +668,44 @@ button {
   align-content: center;
   align-items: center;
   justify-content: center;
-  gap: 9px;
+  gap: 10px 16px;
   flex-wrap: wrap;
+  padding: 4px 2px 10px;
+  text-align: center;
 }
 
 .tag-cloud > span {
   display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 10px;
-  border: 1px solid;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.62);
-  line-height: 1;
+  max-width: 100%;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 2px 3px;
+  border-radius: 6px;
+  line-height: 0.96;
+  letter-spacing: -0.035em;
+  transition: background 160ms ease, color 160ms ease, transform 160ms ease;
+}
+
+.tag-cloud > span:hover {
+  color: var(--ink) !important;
+  background: var(--soft);
+  transform: translateY(-1px);
+}
+
+.tag-cloud > span > span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .tag-cloud b {
+  flex: 0 0 auto;
+  margin-top: -2px;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 8px;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 1;
 }
 
 .chart-title {
@@ -1585,16 +1605,16 @@ footer strong {
 
   .tag-cloud {
     min-height: 140px;
-    gap: 4px;
+    gap: 4px 8px;
+    padding: 0 1px 4px;
   }
 
   .tag-cloud > span {
-    gap: 4px;
-    padding: 3px 5px;
-    font-size: 7px !important;
+    gap: 3px;
+    padding: 1px 2px;
   }
 
   .tag-cloud b {
-    font-size: 6px;
+    font-size: 5.5px;
   }
 }
