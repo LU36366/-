@@ -927,18 +927,269 @@ function createEmailChartImage(
   return createEmailBarChart(section, total);
 }
 
+type EmailOverviewImage = {
+  cid: string;
+  filename: string;
+  base64: string;
+};
+
+function drawRoundedRect(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+) {
+  const r = Math.min(radius, width / 2, height / 2);
+  context.beginPath();
+  context.moveTo(x + r, y);
+  context.lineTo(x + width - r, y);
+  context.quadraticCurveTo(x + width, y, x + width, y + r);
+  context.lineTo(x + width, y + height - r);
+  context.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+  context.lineTo(x + r, y + height);
+  context.quadraticCurveTo(x, y + height, x, y + height - r);
+  context.lineTo(x, y + r);
+  context.quadraticCurveTo(x, y, x + r, y);
+  context.closePath();
+}
+
+function createEmailOverviewImage({
+  fileName,
+  sheetName,
+  rowCount,
+  filteredCount,
+  headerCount,
+  updatedAt,
+  countryCount,
+  languageCount,
+  projectPeople,
+  completeness,
+  countryRows,
+  englishRows,
+  experienceRows,
+}: {
+  fileName: string;
+  sheetName: string;
+  rowCount: number;
+  filteredCount: number;
+  headerCount: number;
+  updatedAt: Date | null;
+  countryCount: number;
+  languageCount: number;
+  projectPeople: number;
+  completeness: number;
+  countryRows: { label: string; value: number }[];
+  englishRows: { label: string; value: number }[];
+  experienceRows: { label: string; value: number }[];
+}): EmailOverviewImage {
+  const width = 1200;
+  const height = 760;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d")!;
+  context.fillStyle = "#f5f2ea";
+  context.fillRect(0, 0, width, height);
+
+  context.fillStyle = "#ee6b4d";
+  context.font = '800 13px "Segoe UI","Microsoft YaHei",Arial,sans-serif';
+  context.fillText("TALENT DATA VIEW", 46, 58);
+  context.fillStyle = "#172a32";
+  context.font = '500 64px Georgia,"Times New Roman",serif';
+  context.fillText("Survey Pool", 46, 130);
+  context.fillStyle = "#66777c";
+  context.font = '400 16px "Segoe UI","Microsoft YaHei",Arial,sans-serif';
+  context.fillText("本次上传数据的总览快照 · 图表、人数与邮件分析使用同一份数据", 48, 166);
+
+  drawRoundedRect(context, 660, 32, 494, 156, 20);
+  context.fillStyle = "#fffdf9";
+  context.fill();
+  context.setLineDash([5, 5]);
+  context.strokeStyle = "#aeb7b5";
+  context.lineWidth = 1;
+  context.stroke();
+  context.setLineDash([]);
+  drawRoundedRect(context, 694, 68, 54, 54, 14);
+  context.fillStyle = "#172a32";
+  context.fill();
+  context.fillStyle = "#fff";
+  context.textAlign = "center";
+  context.font = '500 28px "Segoe UI Symbol","Segoe UI",sans-serif';
+  context.fillText("↑", 721, 105);
+  context.textAlign = "left";
+  context.fillStyle = "#172a32";
+  context.font = '700 19px "Segoe UI","Microsoft YaHei",Arial,sans-serif';
+  context.fillText("已载入 Survey Pool", 772, 87);
+  context.fillStyle = "#66777c";
+  context.font = '400 13px "Segoe UI","Microsoft YaHei",Arial,sans-serif';
+  context.fillText(
+    fitCanvasLabel(context, fileName || "Survey Pool", 330),
+    772,
+    113,
+  );
+  context.fillText(
+    `${sheetName || "survey pool"} · ${rowCount.toLocaleString()} 行 · ${headerCount} 个字段`,
+    772,
+    137,
+  );
+  context.fillStyle = "#287f76";
+  context.font = '700 12px "Segoe UI","Microsoft YaHei",Arial,sans-serif';
+  context.fillText(
+    `更新时间 ${updatedAt ? updatedAt.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }) : "—"}`,
+    772,
+    161,
+  );
+
+  drawRoundedRect(context, 46, 210, 1108, 62, 12);
+  context.fillStyle = "#fffdf9";
+  context.fill();
+  context.strokeStyle = "#ddd9cf";
+  context.stroke();
+  context.fillStyle = "#46a778";
+  context.beginPath();
+  context.arc(70, 241, 6, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#172a32";
+  context.font = '700 15px "Segoe UI","Microsoft YaHei",Arial,sans-serif';
+  context.fillText(fitCanvasLabel(context, fileName || "Survey Pool", 420), 91, 247);
+  context.fillStyle = "#66777c";
+  context.font = '400 12px "Segoe UI","Microsoft YaHei",Arial,sans-serif';
+  context.fillText(
+    `${sheetName || "survey pool"} · 原始 ${rowCount.toLocaleString()} 行 · 当前分析 ${filteredCount.toLocaleString()} 人`,
+    520,
+    246,
+  );
+
+  const metrics = [
+    ["筛选后人才", filteredCount.toLocaleString()],
+    ["覆盖国家 / 地区", countryCount.toLocaleString()],
+    ["可用语言", languageCount.toLocaleString()],
+    ["有项目经验", pct(projectPeople, Math.max(filteredCount, 1))],
+    ["核心字段完整度", `${completeness}%`],
+  ];
+  const cardGap = 12;
+  const cardWidth = (1108 - cardGap * 4) / 5;
+  metrics.forEach(([label, value], index) => {
+    const x = 46 + index * (cardWidth + cardGap);
+    drawRoundedRect(context, x, 290, cardWidth, 112, 12);
+    context.fillStyle = index === 0 ? "#172a32" : "#fffdf9";
+    context.fill();
+    context.strokeStyle = "#ddd9cf";
+    context.stroke();
+    context.fillStyle = index === 0 ? "rgba(255,255,255,.7)" : "#66777c";
+    context.font = '700 12px "Segoe UI","Microsoft YaHei",Arial,sans-serif';
+    context.fillText(label, x + 18, 321);
+    context.fillStyle = index === 0 ? "#fff" : "#172a32";
+    context.font = '600 34px "Segoe UI","Microsoft YaHei",Arial,sans-serif';
+    context.fillText(value, x + 18, 370);
+  });
+
+  const chartY = 422;
+  const chartHeight = 292;
+  const chartWidth = 354;
+  const chartXs = [46, 423, 800];
+  chartXs.forEach((x) => {
+    drawRoundedRect(context, x, chartY, chartWidth, chartHeight, 14);
+    context.fillStyle = "#fffdf9";
+    context.fill();
+    context.strokeStyle = "#ddd9cf";
+    context.stroke();
+  });
+
+  context.fillStyle = "#172a32";
+  context.font = '700 18px "Segoe UI","Microsoft YaHei",Arial,sans-serif';
+  context.fillText("国家 / 地区分布", 66, 458);
+  const countryTop = countryRows.slice(0, 5);
+  const countryMax = Math.max(...countryTop.map((row) => row.value), 1);
+  countryTop.forEach((row, index) => {
+    const y = 485 + index * 41;
+    context.fillStyle = "#172a32";
+    context.font = '600 11px "Segoe UI","Microsoft YaHei",Arial,sans-serif';
+    context.fillText(fitCanvasLabel(context, row.label, 105), 66, y + 12);
+    context.fillStyle = "#ece8df";
+    context.fillRect(174, y, 148, 12);
+    context.fillStyle = index === 0 ? "#ee6b4d" : "#287f76";
+    context.fillRect(174, y, Math.max((row.value / countryMax) * 148, 3), 12);
+    context.fillStyle = "#66777c";
+    context.font = '700 10px "Segoe UI","Microsoft YaHei",Arial,sans-serif';
+    context.fillText(row.value.toLocaleString(), 330, y + 11);
+  });
+
+  context.fillStyle = "#172a32";
+  context.font = '700 18px "Segoe UI","Microsoft YaHei",Arial,sans-serif';
+  context.fillText("英语等级", 443, 458);
+  const englishTop = collapseEmailChartRows(englishRows, 6);
+  const englishSum = englishTop.reduce((sum, row) => sum + row.value, 0) || 1;
+  let angle = -Math.PI / 2;
+  englishTop.forEach((row, index) => {
+    const next = angle + (row.value / englishSum) * Math.PI * 2;
+    context.beginPath();
+    context.arc(512, 575, 70, angle, next);
+    context.arc(512, 575, 39, next, angle, true);
+    context.closePath();
+    context.fillStyle = EMAIL_CHART_COLORS[index % EMAIL_CHART_COLORS.length];
+    context.fill();
+    angle = next;
+  });
+  context.fillStyle = "#172a32";
+  context.textAlign = "center";
+  context.font = '700 17px "Segoe UI","Microsoft YaHei",Arial,sans-serif';
+  context.fillText(filteredCount.toLocaleString(), 512, 581);
+  context.textAlign = "left";
+  englishTop.slice(0, 5).forEach((row, index) => {
+    const y = 500 + index * 34;
+    context.fillStyle = EMAIL_CHART_COLORS[index % EMAIL_CHART_COLORS.length];
+    context.fillRect(610, y, 10, 10);
+    context.fillStyle = "#172a32";
+    context.font = '600 10px "Segoe UI","Microsoft YaHei",Arial,sans-serif';
+    context.fillText(fitCanvasLabel(context, row.label, 120), 630, y + 9);
+    context.fillStyle = "#66777c";
+    context.fillText(pct(row.value, Math.max(filteredCount, 1)), 740, y + 9);
+  });
+
+  context.fillStyle = "#172a32";
+  context.font = '700 18px "Segoe UI","Microsoft YaHei",Arial,sans-serif';
+  context.fillText("工作经验", 820, 458);
+  const experienceTop = experienceRows.slice(0, 6);
+  const experienceMax = Math.max(...experienceTop.map((row) => row.value), 1);
+  const baseY = 664;
+  experienceTop.forEach((row, index) => {
+    const slot = 50;
+    const barHeight = (row.value / experienceMax) * 140;
+    const x = 826 + index * slot;
+    context.fillStyle = EMAIL_CHART_COLORS[index % EMAIL_CHART_COLORS.length];
+    context.fillRect(x, baseY - barHeight, 32, barHeight);
+    context.fillStyle = "#66777c";
+    context.textAlign = "center";
+    context.font = '600 9px "Segoe UI","Microsoft YaHei",Arial,sans-serif';
+    context.fillText(row.value.toLocaleString(), x + 16, baseY - barHeight - 7);
+    context.fillText(fitCanvasLabel(context, row.label, 45), x + 16, baseY + 18);
+  });
+  context.textAlign = "left";
+
+  return {
+    cid: "survey-pool-overview@report",
+    filename: "survey-pool-loaded-overview.png",
+    base64: canvas.toDataURL("image/png").split(",")[1],
+  };
+}
+
 function BarChart({
   title,
   eyebrow,
   rows,
   total,
+  limit = 7,
 }: {
   title: string;
   eyebrow: string;
   rows: { label: string; value: number }[];
   total: number;
+  limit?: number;
 }) {
-  const top = rows.slice(0, 7);
+  const top = rows.slice(0, limit);
   const max = Math.max(...top.map((row) => row.value), 1);
   return (
     <article className="chart-card">
@@ -987,13 +1238,19 @@ function DonutChart({
   eyebrow,
   rows,
   total,
+  limit = 6,
+  collapseRemainder = false,
 }: {
   title: string;
   eyebrow: string;
   rows: { label: string; value: number }[];
   total: number;
+  limit?: number;
+  collapseRemainder?: boolean;
 }) {
-  const top = rows.slice(0, 6);
+  const top = collapseRemainder
+    ? collapseEmailChartRows(rows, limit)
+    : rows.slice(0, limit);
   const sum = top.reduce((value, row) => value + row.value, 0);
   const stops = top.reduce<{ cursor: number; values: string[] }>(
     (state, row, index) => {
@@ -1151,6 +1408,53 @@ function DimensionChart({
     return <TagCloud title={dimension.label} eyebrow={dimension.eyebrow} rows={rows} />;
   }
   return <BarChart title={dimension.label} eyebrow={dimension.eyebrow} rows={rows} total={total} />;
+}
+
+function ReportDimensionChart({
+  dimension,
+  rows,
+  total,
+}: {
+  dimension: Dimension;
+  rows: { label: string; value: number }[];
+  total: number;
+}) {
+  if (["hours", "english", "education"].includes(dimension.key)) {
+    return (
+      <DonutChart
+        title={dimension.label}
+        eyebrow={`${dimension.eyebrow} · 环形图`}
+        rows={rows}
+        total={total}
+        limit={8}
+        collapseRemainder
+      />
+    );
+  }
+  if (dimension.key === "experience") {
+    return (
+      <ColumnChart
+        title={dimension.label}
+        eyebrow={`${dimension.eyebrow} · 柱状图`}
+        rows={rows}
+      />
+    );
+  }
+  const limit =
+    dimension.key === "domain"
+      ? 20
+      : dimension.key === "country"
+        ? 15
+        : 10;
+  return (
+    <BarChart
+      title={dimension.label}
+      eyebrow={`${dimension.eyebrow} · 横向条形图`}
+      rows={rows}
+      total={total}
+      limit={limit}
+    />
+  );
 }
 
 function summarizeTop(
@@ -1470,6 +1774,21 @@ export default function Home() {
     const inlineCharts = analysisSections.map((section) =>
       createEmailChartImage(section, filteredRows.length),
     );
+    const overviewImage = createEmailOverviewImage({
+      fileName,
+      sheetName,
+      rowCount: rows.length,
+      filteredCount: filteredRows.length,
+      headerCount: headers.length,
+      updatedAt: uploadedAt,
+      countryCount: filteredDimensionMap.country.length,
+      languageCount: filteredDimensionMap.language.length,
+      projectPeople,
+      completeness,
+      countryRows: filteredDimensionMap.country,
+      englishRows: filteredDimensionMap.english,
+      experienceRows: filteredDimensionMap.experience,
+    });
     const chartByKey = new Map(inlineCharts.map((chart) => [chart.key, chart]));
     const sectionText = analysisSections
       .map((section, index) => {
@@ -1499,6 +1818,10 @@ export default function Home() {
       "Hi all,",
       "",
       "请查看本周 Survey Pool 人才库占用情况与人力画像分析。详细图文报告及在线看板快捷方式已放在附件中。",
+      "",
+      "1、Survey Pool 数据总览",
+      `已载入文件：${fileName} | 工作表：${sheetName} | 原始 ${rows.length.toLocaleString()} 行 | 当前分析 ${filteredRows.length.toLocaleString()} 人 | ${headers.length} 个字段`,
+      "邮件 HTML 正文中已粘贴本次上传数据的总览快照。",
       "",
       "2、人才库占用报告",
       "Week | Total HCs | Occupied | Available | Occupied Rate | Comment",
@@ -1539,7 +1862,17 @@ export default function Home() {
       <div style="max-width:820px;margin:0 auto;padding:28px">
         <div style="padding:28px;background:#fffdf9;border-top:5px solid #172a32">
           <p style="margin:0 0 16px">Hi all,</p>
-          <p style="margin:0 0 22px;line-height:1.7">请查看本周 Survey Pool 人才库占用情况与人力画像分析。详细图文报告及在线看板快捷方式已放在附件中。</p>
+          <p style="margin:0 0 22px;line-height:1.7">请查看本周 Survey Pool 人才库占用情况与人力画像分析。邮件中的总览与图表均已载入本次上传文件的数据。</p>
+          <div style="margin:0 0 24px">
+            <p style="margin:0 0 5px;color:#ee6b4d;font-size:11px;font-weight:700;letter-spacing:.1em">01 · SURVEY POOL OVERVIEW</p>
+            <h2 style="margin:0 0 8px;font-size:20px">1、已载入数据的总览</h2>
+            <p style="margin:0 0 10px;color:#66777c;font-size:12px;line-height:1.65">
+              数据文件：${escapeHtml(fileName)} · 工作表：${escapeHtml(sheetName)} ·
+              原始 ${rows.length.toLocaleString()} 行 · 当前分析 ${filteredRows.length.toLocaleString()} 人 · ${headers.length} 个字段
+            </p>
+            <img src="cid:${overviewImage.cid}" alt="已载入 Survey Pool 数据的总览网页快照" width="760" style="display:block;width:100%;max-width:760px;height:auto;border:1px solid #d9d4ca;background:#f5f2ea">
+            <p style="margin:8px 0 0;color:#66777c;font-size:11px">此快照已包含本次上传文件的数据；随邮件附带的 HTML 总览同样无需再次上传文件。</p>
+          </div>
           <h2 style="margin:0 0 12px;font-size:20px">2、人才库占用报告</h2>
           <table style="width:100%;border-collapse:collapse;font-size:12px">
             <tr style="background:#172a32;color:#fff">
@@ -1567,9 +1900,9 @@ export default function Home() {
     const boundary = `survey-pool-${now.getTime()}`;
     const alternativeBoundary = `survey-pool-alt-${now.getTime()}`;
     const relatedBoundary = `survey-pool-related-${now.getTime()}`;
-    const htmlFilename = `talent-pool-analysis-report-${now.toISOString().slice(0, 10)}.html`;
+    const htmlFilename = `survey-pool-loaded-overview-${now.toISOString().slice(0, 10)}.html`;
     const shortcut = `[InternetShortcut]\r\nURL=${PUBLIC_DASHBOARD_URL}\r\n`;
-    const inlineChartParts = inlineCharts.flatMap((chart) => [
+    const inlineChartParts = [overviewImage, ...inlineCharts].flatMap((chart) => [
       `--${relatedBoundary}`,
       `Content-Type: image/png; name="${chart.filename}"`,
       "Content-Transfer-Encoding: base64",
@@ -2021,7 +2354,7 @@ export default function Home() {
                       </div>
                     </div>
                     <div className="report-visual">
-                      <DimensionChart
+                      <ReportDimensionChart
                         dimension={section.dimension}
                         rows={section.rows}
                         total={filteredRows.length}
