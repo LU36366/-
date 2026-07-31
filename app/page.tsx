@@ -326,9 +326,61 @@ const CATEGORY_ACRONYMS: Record<string, string> = {
   tts: "TTS",
 };
 
+const DOMAIN_CATEGORY_RULES: Array<[string, RegExp]> = [
+  ["Literature", /literature|文学|foreign languages?|外国语言|linguistics?|语言学|chinese language|中国语言/i],
+  ["Management", /management|管理学|business administration|工商管理/i],
+  ["Engineering", /engineering|工学/i],
+  ["Computer Science", /computer science|计算机科学|computer technology|计算机技术/i],
+  ["Finance", /finance|金融/i],
+  ["Economics", /economics?|经济学/i],
+  ["Medical", /medical|medicine|医学|临床/i],
+  ["Law", /\blaw\b|法律|法学/i],
+  ["Education", /education|教育学|教育类/i],
+  ["Psychology", /psychology|心理学/i],
+  ["Architecture", /architecture|建筑学|建筑类/i],
+  ["Agriculture", /agriculture|农学|农业/i],
+  ["Philosophy", /philosophy|哲学/i],
+  ["History", /history|历史学/i],
+  ["Mathematics", /\bmath(?:ematics)?\b|数学/i],
+  ["Physics / Chemistry / Biology", /physics|chemistry|biology|物理|化学|生物/i],
+  ["Web Development", /web development|web developer|网页开发|网站开发/i],
+  ["Coding", /\bcoding\b|programming|编程|代码/i],
+  ["LLM Experience", /\bllm\b|large language model|大语言模型/i],
+  ["TTS", /\btts\b|text[\s-]*to[\s-]*speech|语音合成/i],
+  ["PS & Video Editing", /\bps\b|photoshop|video edit|视频剪辑|图像编辑/i],
+  ["Business", /\bbusiness\b|商务|商业/i],
+  ["Art", /\bart\b|arts|艺术/i],
+  ["Science", /\bscience\b|理学/i],
+];
+
+function canonicalizeDomainValue(value: string) {
+  const normalized = value.normalize("NFKC").trim();
+  for (const [label, pattern] of DOMAIN_CATEGORY_RULES) {
+    if (pattern.test(normalized)) return label;
+  }
+
+  const englishOnly = normalized
+    .split(/\s*\/\s*/)[0]
+    .replace(/[\u3400-\u9fff]/g, " ")
+    .replace(/\b\d{4,}\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!englishOnly) return "Other";
+  return englishOnly
+    .toLocaleLowerCase("en-US")
+    .replace(/\b[a-z][a-z0-9]*\b/g, (word) => {
+      if (CATEGORY_ACRONYMS[word]) return CATEGORY_ACRONYMS[word];
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    });
+}
+
 function canonicalizeCategoryValue(value: string, key: DimensionKey) {
   const trimmed = value.trim().replace(/\s+/g, " ");
   const lower = trimmed.toLocaleLowerCase("en-US");
+
+  if (key === "domain") {
+    return canonicalizeDomainValue(trimmed);
+  }
 
   if (key === "businessLine") {
     if (lower === "evaluation" || lower === "evalution") return "Evaluation";
@@ -367,11 +419,21 @@ function labelPreference(label: string) {
 }
 
 function splitValue(value: unknown, key: DimensionKey) {
-  const text = String(value ?? "")
-    .trim()
+  const rawText = String(value ?? "").trim();
+  if (!rawText) return [];
+  if (key === "domain") {
+    const firstPosition = rawText
+      .split(/[\r\n;；|]+/g)
+      .map((part) => part.trim())
+      .find(Boolean);
+    return firstPosition
+      ? [canonicalizeDomainValue(firstPosition)]
+      : [];
+  }
+
+  const text = rawText
     .replace(/\s+/g, " ")
     .replace(/(\d)\s*[_~]\s*(\d)/g, "$1–$2");
-  if (!text) return [];
   if (key === "country" || key === "hours" || key === "education" || key === "experience") {
     return [text];
   }
@@ -390,6 +452,14 @@ function splitValue(value: unknown, key: DimensionKey) {
 
 function valuesFor(row: DataRow, headers: string[], dimension: Dimension) {
   const matched = headersFor(headers, dimension.aliases);
+  if (dimension.key === "domain") {
+    const firstPopulatedHeader = matched.find(
+      (header) => String(row[header] ?? "").trim().length > 0,
+    );
+    return firstPopulatedHeader
+      ? splitValue(row[firstPopulatedHeader], dimension.key)
+      : [];
+  }
   const values = matched.flatMap((header) => splitValue(row[header], dimension.key));
   const unique = new Map<string, string>();
   for (const value of values) {
