@@ -1127,10 +1127,10 @@ button {
 .report-analysis {
   grid-area: analysis;
   align-self: stretch;
-  padding: 14px 18px 16px;
-  border-top: 3px solid var(--accent);
-  border-radius: 0 0 12px 12px;
-  background: #ede9df;
+  padding: 4px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .report-analysis span {
@@ -1685,9 +1685,10 @@ footer strong {
   }
 
   .report-analysis {
-    padding: 6px 9px 7px;
-    border-top-width: 2px;
-    border-radius: 0 0 7px 7px;
+    padding: 3px 0 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
   }
 
   .report-analysis span {

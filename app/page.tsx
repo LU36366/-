@@ -311,6 +311,61 @@ function headersFor(headers: string[], aliases: string[]) {
   return headers.filter((header) => aliases.some((alias) => headerMatches(header, alias)));
 }
 
+const CATEGORY_ACRONYMS: Record<string, string> = {
+  ai: "AI",
+  asr: "ASR",
+  bpo: "BPO",
+  genai: "GenAI",
+  ios: "iOS",
+  li: "LI",
+  llm: "LLM",
+  nlp: "NLP",
+  ocr: "OCR",
+  qa: "QA",
+  rlhf: "RLHF",
+  tts: "TTS",
+};
+
+function canonicalizeCategoryValue(value: string, key: DimensionKey) {
+  const trimmed = value.trim().replace(/\s+/g, " ");
+  const lower = trimmed.toLocaleLowerCase("en-US");
+
+  if (key === "businessLine") {
+    if (lower === "evaluation" || lower === "evalution") return "Evaluation";
+    if (lower === "llm") return "LLM";
+    if (lower === "li" || /^li\s*\(\s*language intelligence\s*\)$/.test(lower)) {
+      return "LI";
+    }
+  }
+
+  if (key === "projectType" || key === "businessLine") {
+    return lower.replace(/\b[a-z][a-z0-9]*\b/g, (word) => {
+      if (CATEGORY_ACRONYMS[word]) return CATEGORY_ACRONYMS[word];
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    });
+  }
+
+  return trimmed;
+}
+
+function categoryKey(value: string, key: DimensionKey) {
+  return canonicalizeCategoryValue(value, key)
+    .normalize("NFKC")
+    .toLocaleLowerCase("en-US")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function labelPreference(label: string) {
+  const letters = label.replace(/[^A-Za-z]/g, "");
+  if (!letters) return 1;
+  if (letters.length <= 5 && letters === letters.toUpperCase()) return 5;
+  if (/[A-Z]/.test(letters) && /[a-z]/.test(letters)) return 4;
+  if (letters.charAt(0) === letters.charAt(0).toUpperCase()) return 3;
+  if (letters === letters.toUpperCase()) return 2;
+  return 1;
+}
+
 function splitValue(value: unknown, key: DimensionKey) {
   const text = String(value ?? "")
     .trim()
@@ -324,29 +379,11 @@ function splitValue(value: unknown, key: DimensionKey) {
   return pieces
     .map((part) => {
       const trimmed = part.trim();
-      if (key === "language") return trimmed.replace(/\s*[:：]\s*.+$/, "").trim();
-      if (key === "projectType") {
-        const acronyms: Record<string, string> = {
-          ai: "AI",
-          asr: "ASR",
-          bpo: "BPO",
-          genai: "GenAI",
-          ios: "iOS",
-          llm: "LLM",
-          nlp: "NLP",
-          ocr: "OCR",
-          qa: "QA",
-          rlhf: "RLHF",
-          tts: "TTS",
-        };
-        return trimmed
-          .toLocaleLowerCase("en-US")
-          .replace(/\b[a-z][a-z0-9]*\b/g, (word) => {
-            if (acronyms[word]) return acronyms[word];
-            return word.charAt(0).toUpperCase() + word.slice(1);
-          });
-      }
-      return trimmed;
+      const withoutLevel =
+        key === "language"
+          ? trimmed.replace(/\s*[:：]\s*.+$/, "").trim()
+          : trimmed;
+      return canonicalizeCategoryValue(withoutLevel, key);
     })
     .filter(Boolean);
 }
@@ -354,18 +391,33 @@ function splitValue(value: unknown, key: DimensionKey) {
 function valuesFor(row: DataRow, headers: string[], dimension: Dimension) {
   const matched = headersFor(headers, dimension.aliases);
   const values = matched.flatMap((header) => splitValue(row[header], dimension.key));
-  return [...new Set(values)];
+  const unique = new Map<string, string>();
+  for (const value of values) {
+    const key = categoryKey(value, dimension.key);
+    const existing = unique.get(key);
+    if (!existing || labelPreference(value) > labelPreference(existing)) {
+      unique.set(key, value);
+    }
+  }
+  return [...unique.values()];
 }
 
 function aggregate(rows: DataRow[], headers: string[], dimension: Dimension) {
-  const counts = new Map<string, number>();
+  const counts = new Map<string, { label: string; value: number }>();
   for (const row of rows) {
     for (const value of valuesFor(row, headers, dimension)) {
-      counts.set(value, (counts.get(value) ?? 0) + 1);
+      const key = categoryKey(value, dimension.key);
+      const existing = counts.get(key);
+      counts.set(key, {
+        label:
+          !existing || labelPreference(value) > labelPreference(existing.label)
+            ? value
+            : existing.label,
+        value: (existing?.value ?? 0) + 1,
+      });
     }
   }
-  return [...counts.entries()]
-    .map(([label, value]) => ({ label, value }))
+  return [...counts.values()]
     .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
 }
 
@@ -647,7 +699,7 @@ function buildAnalysisHtml({
     .bar-label small{color:var(--muted);font-weight:600}
     .bar-track{height:8px;overflow:hidden;background:#ece8df}
     .bar-track i{display:block;height:100%;background:var(--teal)}
-    .analysis{margin-top:10px;padding:15px 18px;border-top:3px solid var(--accent);background:#eeeadf}
+    .analysis{margin-top:12px;padding:2px 0;background:transparent}
     .analysis strong{color:var(--accent);font-size:10px;letter-spacing:.12em}
     .analysis p{margin:8px 0 0;font-size:13px;line-height:1.78}
     .source{margin:18px 2px;color:var(--muted);font-size:11px;line-height:1.6}
@@ -1682,7 +1734,7 @@ function buildEnglishTalentProfileHtml({
     figure{margin:16px 0 0;padding:16px;border:1px solid #ebe6dc;background:#fff}
     figcaption{margin-bottom:12px;color:var(--muted);font-size:11px}
     figure img{display:block;width:100%;height:auto;max-width:900px;margin:0 auto}
-    .analysis{margin-top:10px;padding:15px 18px;border-top:3px solid var(--accent);background:#eeeadf}
+    .analysis{margin-top:12px;padding:2px 0;background:transparent}
     .analysis strong{color:#b74f38;font-size:10px;letter-spacing:.12em}
     .analysis p{margin:8px 0 0;font-size:13px;line-height:1.75}
     .empty{color:var(--muted)}
@@ -1799,7 +1851,10 @@ export default function Home() {
       return rules.every(([key, selected]) => {
         if (!selected) return true;
         const dimension = DIMENSIONS.find((item) => item.key === key)!;
-        return valuesFor(row, headers, dimension).includes(selected);
+        const selectedKey = categoryKey(selected, key);
+        return valuesFor(row, headers, dimension).some(
+          (value) => categoryKey(value, key) === selectedKey,
+        );
       });
     });
   }, [rows, headers, search, country, language, projectType]);
@@ -2078,16 +2133,16 @@ export default function Home() {
             <h3 style="margin:0 0 7px;color:#172a32;font-size:16px">${index + 1}、${escapeHtml(section.dimension.label)}</h3>
             <p style="margin:0 0 8px;color:#66777c;font-size:11px">${chartType} · 图中直接标注人数与占比</p>
             <img src="cid:${chart.cid}" alt="${escapeHtml(section.dimension.label)}${chartType}" width="760" style="display:block;width:100%;max-width:760px;height:auto;margin:0 0 10px;border:1px solid #e4dfd5;background:#fffdf9">
-            <div style="padding:12px 14px;border-left:4px solid #ee6b4d;background:#eeeadf">
+            <div style="margin:10px 0 0;padding:0;background:transparent">
               <strong style="display:block;margin-bottom:6px;color:#b74f38;font-size:11px">数据解读</strong>
               <p style="margin:0;color:#33474f;font-size:13px;line-height:1.75">${escapeHtml(section.narrative)}</p>
             </div>
           </div>`;
       })
       .join("");
-    const htmlBody = `<!doctype html><html lang="zh-CN"><body style="margin:0;background:#f7f4ec;font-family:Arial,'Microsoft YaHei',sans-serif;color:#172a32">
+    const htmlBody = `<!doctype html><html lang="zh-CN"><body style="margin:0;background:#ffffff;font-family:Arial,'Microsoft YaHei',sans-serif;color:#172a32">
       <div style="max-width:820px;margin:0 auto;padding:28px">
-        <div style="padding:28px;background:#fffdf9;border-top:5px solid #172a32">
+        <div style="padding:28px;background:#ffffff;border-top:5px solid #172a32">
           <p style="margin:0 0 16px">Hi all,</p>
           <p style="margin:0 0 22px;line-height:1.7">请查看本周 Survey Pool 人才库占用情况与人力画像分析。邮件中的总览与图表均已载入本次上传文件的数据。</p>
           <div style="margin:0 0 24px">
