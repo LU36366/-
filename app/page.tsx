@@ -139,6 +139,18 @@ const DIMENSIONS: Dimension[] = [
   },
 ];
 
+const REPORT_DIMENSION_KEYS: DimensionKey[] = [
+  "hours",
+  "english",
+  "experience",
+  "businessLine",
+  "education",
+  "country",
+  "domain",
+];
+
+const PUBLIC_DASHBOARD_URL = "https://lu36366.github.io/-/";
+
 const META_ALIASES = {
   name: ["Name", "Nickname", "姓名", "昵称"],
   account: ["CrowdGen Account", "CrowdGen.Account", "crowdgen account", "Contact Email", "邮箱"],
@@ -470,6 +482,198 @@ function downloadBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
+function escapeHtml(value: unknown) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function encodeBase64Utf8(value: string) {
+  const bytes = new TextEncoder().encode(value);
+  let binary = "";
+  for (let index = 0; index < bytes.length; index += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+  }
+  return btoa(binary);
+}
+
+function wrapMimeBase64(value: string) {
+  return encodeBase64Utf8(value).match(/.{1,76}/g)?.join("\r\n") ?? "";
+}
+
+function currentWorkWeek() {
+  const today = new Date();
+  const day = today.getDay() || 7;
+  const monday = new Date(today);
+  monday.setDate(today.getDate() - day + 1);
+  const friday = new Date(monday);
+  friday.setDate(monday.getDate() + 4);
+  const format = (date: Date) =>
+    `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")}`;
+  return `${format(monday)}-${format(friday)}`;
+}
+
+type ReportSectionData = {
+  dimension: Dimension;
+  rows: { label: string; value: number }[];
+  narrative: string;
+};
+
+function buildAnalysisHtml({
+  fileName,
+  sheetName,
+  total,
+  period,
+  occupied,
+  newTalent,
+  sections,
+}: {
+  fileName: string;
+  sheetName: string;
+  total: number;
+  period: string;
+  occupied: number | null;
+  newTalent: number | null;
+  sections: ReportSectionData[];
+}) {
+  const available = occupied === null ? null : Math.max(total - occupied, 0);
+  const occupiedRate = occupied === null || !total ? "待填写" : pct(occupied, total);
+  const occupancyComment =
+    newTalent === null
+      ? "本周新增人数待填写"
+      : `本周 Survey Pool 新增 ${newTalent.toLocaleString()} 人`;
+  const cards = [
+    ["分析人数", total.toLocaleString()],
+    ["覆盖国家/地区", sections.find((item) => item.dimension.key === "country")?.rows.length ?? 0],
+    ["已占用人数", occupied === null ? "待填写" : occupied.toLocaleString()],
+    ["占用率", occupiedRate],
+  ];
+  const reportSections = sections
+    .map((section, index) => {
+      const limit = section.dimension.key === "domain" ? 20 : section.dimension.key === "country" ? 15 : 10;
+      const top = section.rows.slice(0, limit);
+      const max = Math.max(...top.map((row) => row.value), 1);
+      const bars = top
+        .map(
+          (row) => `
+            <div class="bar-row">
+              <div class="bar-label">
+                <span>${escapeHtml(row.label)}</span>
+                <strong>${row.value.toLocaleString()} <small>${pct(row.value, total)}</small></strong>
+              </div>
+              <div class="bar-track"><i style="width:${Math.max((row.value / max) * 100, 2).toFixed(1)}%"></i></div>
+            </div>`,
+        )
+        .join("");
+      return `
+        <section class="report-section">
+          <div class="section-number">${String(index + 1).padStart(2, "0")}</div>
+          <div class="section-heading">
+            <small>${escapeHtml(section.dimension.eyebrow)}</small>
+            <h2>${escapeHtml(section.dimension.label)}</h2>
+          </div>
+          <figure>
+            <figcaption>${escapeHtml(section.dimension.label)} · 人数及占当前分析样本比例</figcaption>
+            <div class="bars">${bars || '<p class="empty">当前文件未识别到该字段。</p>'}</div>
+          </figure>
+          <div class="analysis">
+            <strong>数据解读</strong>
+            <p>${escapeHtml(section.narrative)}</p>
+          </div>
+        </section>`;
+    })
+    .join("");
+
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Survey Pool 人才分析报告</title>
+  <style>
+    :root{--ink:#172a32;--muted:#66777c;--line:#ded9ce;--paper:#f7f4ec;--card:#fffdf9;--accent:#ee6b4d;--teal:#287f76}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--paper);color:var(--ink);font-family:"Segoe UI","Microsoft YaHei",Arial,sans-serif}
+    main{width:min(980px,calc(100% - 32px));margin:32px auto 72px}
+    header{padding:30px;border-bottom:4px solid var(--ink);background:var(--card)}
+    header small,.section-heading small{color:var(--accent);font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+    h1{margin:10px 0 8px;font-family:Georgia,"Times New Roman",serif;font-size:42px;font-weight:500;letter-spacing:-.035em}
+    header p{margin:0;color:var(--muted);line-height:1.7}
+    .meta{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:18px;color:var(--muted);font-size:12px}
+    .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
+    .kpis article{padding:18px;border:1px solid var(--line);background:var(--card)}
+    .kpis span{display:block;color:var(--muted);font-size:11px}
+    .kpis strong{display:block;margin-top:7px;font-size:25px;font-variant-numeric:tabular-nums}
+    .occupancy,.report-section{position:relative;margin-top:14px;padding:22px;border:1px solid var(--line);background:var(--card);break-inside:avoid}
+    .occupancy h2,.section-heading h2{margin:5px 0 0;font-size:24px}
+    .occupancy table{width:100%;margin-top:16px;border-collapse:collapse;font-size:12px}
+    .occupancy th,.occupancy td{padding:10px;border:1px solid var(--line);text-align:left}
+    .occupancy th{background:#172a32;color:#fff}
+    .section-number{position:absolute;top:19px;right:22px;color:#d8d2c7;font-family:Georgia,serif;font-size:28px}
+    figure{margin:18px 0 0;padding:18px;border:1px solid #ebe6dc;background:#fff}
+    figcaption{margin-bottom:14px;color:var(--muted);font-size:11px}
+    .bars{display:grid;gap:9px}
+    .bar-label{display:flex;justify-content:space-between;gap:16px;margin-bottom:4px;font-size:12px}
+    .bar-label span{overflow-wrap:anywhere}
+    .bar-label strong{flex:0 0 auto;font-variant-numeric:tabular-nums}
+    .bar-label small{color:var(--muted);font-weight:600}
+    .bar-track{height:8px;overflow:hidden;background:#ece8df}
+    .bar-track i{display:block;height:100%;background:var(--teal)}
+    .analysis{margin-top:10px;padding:15px 18px;border-top:3px solid var(--accent);background:#eeeadf}
+    .analysis strong{color:var(--accent);font-size:10px;letter-spacing:.12em}
+    .analysis p{margin:8px 0 0;font-size:13px;line-height:1.78}
+    .source{margin:18px 2px;color:var(--muted);font-size:11px;line-height:1.6}
+    .source a{color:var(--teal)}
+    @media(max-width:720px){main{width:min(100% - 16px,980px);margin-top:8px}.kpis{grid-template-columns:repeat(2,1fr)}header,.occupancy,.report-section{padding:16px}h1{font-size:32px}.occupancy{overflow:auto}}
+    @media print{@page{size:A4 landscape;margin:9mm}body{background:#fff}main{width:100%;margin:0}.report-section,.occupancy{break-inside:avoid;page-break-inside:avoid}.source a{color:inherit;text-decoration:none}}
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <small>SURVEY POOL · WEEKLY TALENT UPDATE</small>
+      <h1>Survey Pool 人才分析报告</h1>
+      <p>面向人才调配与项目匹配的每周资源池快照。</p>
+      <div class="meta">
+        <span>周报周期：${escapeHtml(period)}</span>
+        <span>数据文件：${escapeHtml(fileName)}</span>
+        <span>工作表：${escapeHtml(sheetName)}</span>
+        <span>生成时间：${escapeHtml(new Date().toLocaleString("zh-CN"))}</span>
+      </div>
+    </header>
+    <div class="kpis">${cards
+      .map(([label, value]) => `<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`)
+      .join("")}</div>
+    <section class="occupancy">
+      <small>SECTION 2</small>
+      <h2>2、人才库占用报告</h2>
+      <table>
+        <thead><tr><th>Week</th><th>Total HCs</th><th>Occupied</th><th>Available</th><th>Occupied Rate</th><th>Comment</th></tr></thead>
+        <tbody><tr>
+          <td>${escapeHtml(period)}</td>
+          <td>${total.toLocaleString()}</td>
+          <td>${occupied === null ? "待填写" : occupied.toLocaleString()}</td>
+          <td>${available === null ? "待填写" : available.toLocaleString()}</td>
+          <td>${escapeHtml(occupiedRate)}</td>
+          <td>${escapeHtml(occupancyComment)}</td>
+        </tr></tbody>
+      </table>
+    </section>
+    <section class="occupancy">
+      <small>SECTION 3</small>
+      <h2>3、人力画像（Survey Pool）分析报告</h2>
+      <p class="source">以下图表均按当前 Survey Pool 与筛选条件自动生成；图表上方为数据分布，下方为对应解读。</p>
+    </section>
+    ${reportSections}
+    <p class="source">在线查看与重新上传数据：<a href="${PUBLIC_DASHBOARD_URL}">${PUBLIC_DASHBOARD_URL}</a></p>
+  </main>
+</body>
+</html>`;
+}
+
 function BarChart({
   title,
   eyebrow,
@@ -737,7 +941,12 @@ function buildNarrative(
   }
   if (dimension.key === "hours") {
     const fourPlus = rows
-      .filter((row) => !/(^|[^0-9])<\s*4|less than 4|低于4/i.test(row.label))
+      .filter(
+        (row) =>
+          !/0\s*[-–]\s*4|<\s*4|less than 4|under 4|below 4|低于4|4小时以下|missing|未填写|n\/a|other/i.test(
+            row.label,
+          ),
+      )
       .reduce((sum, row) => sum + row.value, 0);
     return `${opening}完整分布中，${summarizeTop(rows, total, 4)}。按已填写的工时区间估算，每日可投入4小时及以上的资源约${fourPlus.toLocaleString()}人（${pct(fourPlus, total)}），可作为项目排期与容量评估的主要参考。`;
   }
@@ -783,6 +992,9 @@ export default function Home() {
   const [language, setLanguage] = useState("");
   const [projectType, setProjectType] = useState("");
   const [focusDimension, setFocusDimension] = useState<DimensionKey>("country");
+  const [reportPeriod, setReportPeriod] = useState(currentWorkWeek);
+  const [occupiedHeadcount, setOccupiedHeadcount] = useState("");
+  const [weeklyNewTalent, setWeeklyNewTalent] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
 
   const loadRows = (nextRows: DataRow[], nextHeaders: string[], name: string, sheet: string) => {
@@ -868,8 +1080,9 @@ export default function Home() {
 
   const analysisSections = useMemo(
     () =>
-      DIMENSIONS.filter((dimension) => filteredDimensionMap[dimension.key].length > 0).map(
-        (dimension) => ({
+      REPORT_DIMENSION_KEYS.map((key) => DIMENSIONS.find((dimension) => dimension.key === key)!)
+        .filter((dimension) => filteredDimensionMap[dimension.key].length > 0)
+        .map((dimension) => ({
           dimension,
           rows: filteredDimensionMap[dimension.key],
           narrative: buildNarrative(
@@ -877,8 +1090,7 @@ export default function Home() {
             filteredDimensionMap[dimension.key],
             filteredRows.length,
           ),
-        }),
-      ),
+        })),
     [filteredDimensionMap, filteredRows.length],
   );
 
@@ -962,23 +1174,151 @@ export default function Home() {
     downloadBlob(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }), "Survey-Pool-筛选明细.csv");
   };
 
+  const exportOccupancy = occupiedHeadcount.trim()
+    ? Math.min(Math.max(Number.parseInt(occupiedHeadcount, 10) || 0, 0), filteredRows.length)
+    : null;
+  const exportNewTalent = weeklyNewTalent.trim()
+    ? Math.max(Number.parseInt(weeklyNewTalent, 10) || 0, 0)
+    : null;
+  const exportAvailable =
+    exportOccupancy === null ? null : Math.max(filteredRows.length - exportOccupancy, 0);
+  const exportOccupiedRate =
+    exportOccupancy === null || !filteredRows.length
+      ? "待填写"
+      : pct(exportOccupancy, filteredRows.length);
+
+  const currentAnalysisHtml = () =>
+    buildAnalysisHtml({
+      fileName,
+      sheetName,
+      total: filteredRows.length,
+      period: reportPeriod,
+      occupied: exportOccupancy,
+      newTalent: exportNewTalent,
+      sections: analysisSections,
+    });
+
   const downloadAnalysis = () => {
-    const content = [
-      "Survey Pool 人力画像分析报告",
-      `数据文件：${fileName}`,
-      `工作表：${sheetName}`,
-      `分析人数：${filteredRows.length.toLocaleString()}`,
-      `生成时间：${new Date().toLocaleString("zh-CN")}`,
+    const content = currentAnalysisHtml();
+    downloadBlob(
+      new Blob(["\uFEFF", content], { type: "text/html;charset=utf-8" }),
+      `Survey-Pool-图文分析报告-${new Date().toISOString().slice(0, 10)}.html`,
+    );
+  };
+
+  const downloadWeeklyEmail = () => {
+    const now = new Date();
+    const newTalentComment =
+      exportNewTalent === null
+        ? "本周新增人数待填写"
+        : `本周 Survey Pool 新增 ${exportNewTalent.toLocaleString()} 人`;
+    const subject = `Survey Pool Weekly Report (${reportPeriod})`;
+    const detailHtml = currentAnalysisHtml();
+    const sectionText = analysisSections
+      .map(
+        (section, index) =>
+          `${index + 1}、${section.dimension.label}\r\n${section.narrative}`,
+      )
+      .join("\r\n\r\n");
+    const textBody = [
+      "Hi all,",
       "",
-      ...analysisSections.flatMap((section, index) => [
-        `${index + 1}. ${section.dimension.label}`,
-        section.narrative,
-        "",
-      ]),
+      "请查看本周 Survey Pool 人才库占用情况与人力画像分析。详细图文报告及在线看板快捷方式已放在附件中。",
+      "",
+      "2、人才库占用报告",
+      "Week | Total HCs | Occupied | Available | Occupied Rate | Comment",
+      `${reportPeriod} | ${filteredRows.length.toLocaleString()} | ${
+        exportOccupancy === null ? "待填写" : exportOccupancy.toLocaleString()
+      } | ${exportAvailable === null ? "待填写" : exportAvailable.toLocaleString()} | ${exportOccupiedRate} | ${newTalentComment}`,
+      "",
+      "3、人力画像（Survey Pool）分析报告",
+      sectionText,
+      "",
+      `在线数据看板：${PUBLIC_DASHBOARD_URL}`,
+      "",
+      "Best Regards,",
+    ].join("\r\n");
+    const sectionHtml = analysisSections
+      .map(
+        (section, index) => `
+          <div style="margin:18px 0 0">
+            <h3 style="margin:0 0 7px;color:#172a32;font-size:16px">${index + 1}、${escapeHtml(section.dimension.label)}</h3>
+            <p style="margin:0;color:#33474f;font-size:13px;line-height:1.75">${escapeHtml(section.narrative)}</p>
+          </div>`,
+      )
+      .join("");
+    const htmlBody = `<!doctype html><html lang="zh-CN"><body style="margin:0;background:#f7f4ec;font-family:Arial,'Microsoft YaHei',sans-serif;color:#172a32">
+      <div style="max-width:820px;margin:0 auto;padding:28px">
+        <div style="padding:28px;background:#fffdf9;border-top:5px solid #172a32">
+          <p style="margin:0 0 16px">Hi all,</p>
+          <p style="margin:0 0 22px;line-height:1.7">请查看本周 Survey Pool 人才库占用情况与人力画像分析。详细图文报告及在线看板快捷方式已放在附件中。</p>
+          <h2 style="margin:0 0 12px;font-size:20px">2、人才库占用报告</h2>
+          <table style="width:100%;border-collapse:collapse;font-size:12px">
+            <tr style="background:#172a32;color:#fff">
+              ${["Week", "Total HCs", "Occupied", "Available", "Occupied Rate", "Comment"]
+                .map((label) => `<th style="padding:9px;border:1px solid #d9d4ca;text-align:left">${label}</th>`)
+                .join("")}
+            </tr>
+            <tr>
+              <td style="padding:9px;border:1px solid #d9d4ca">${escapeHtml(reportPeriod)}</td>
+              <td style="padding:9px;border:1px solid #d9d4ca">${filteredRows.length.toLocaleString()}</td>
+              <td style="padding:9px;border:1px solid #d9d4ca">${exportOccupancy === null ? "待填写" : exportOccupancy.toLocaleString()}</td>
+              <td style="padding:9px;border:1px solid #d9d4ca">${exportAvailable === null ? "待填写" : exportAvailable.toLocaleString()}</td>
+              <td style="padding:9px;border:1px solid #d9d4ca">${escapeHtml(exportOccupiedRate)}</td>
+              <td style="padding:9px;border:1px solid #d9d4ca">${escapeHtml(newTalentComment)}</td>
+            </tr>
+          </table>
+          <h2 style="margin:28px 0 8px;font-size:20px">3、人力画像（Survey Pool）分析报告</h2>
+          <p style="margin:0;color:#66777c;font-size:12px">基于当前 Survey Pool 共 ${filteredRows.length.toLocaleString()} 条记录自动生成。</p>
+          ${sectionHtml}
+          <p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #ded9ce">在线数据看板：<a href="${PUBLIC_DASHBOARD_URL}" style="color:#287f76">${PUBLIC_DASHBOARD_URL}</a></p>
+          <p style="margin:24px 0 0">Best Regards,</p>
+        </div>
+      </div>
+    </body></html>`;
+    const boundary = `survey-pool-${now.getTime()}`;
+    const alternativeBoundary = `survey-pool-alt-${now.getTime()}`;
+    const htmlFilename = `talent-pool-analysis-report-${now.toISOString().slice(0, 10)}.html`;
+    const shortcut = `[InternetShortcut]\r\nURL=${PUBLIC_DASHBOARD_URL}\r\n`;
+    const message = [
+      `Date: ${now.toUTCString()}`,
+      `Subject: =?UTF-8?B?${encodeBase64Utf8(subject)}?=`,
+      "X-Unsent: 1",
+      "MIME-Version: 1.0",
+      `Content-Type: multipart/mixed; boundary="${boundary}"`,
+      "",
+      `--${boundary}`,
+      `Content-Type: multipart/alternative; boundary="${alternativeBoundary}"`,
+      "",
+      `--${alternativeBoundary}`,
+      'Content-Type: text/plain; charset="UTF-8"',
+      "Content-Transfer-Encoding: base64",
+      "",
+      wrapMimeBase64(textBody),
+      `--${alternativeBoundary}`,
+      'Content-Type: text/html; charset="UTF-8"',
+      "Content-Transfer-Encoding: base64",
+      "",
+      wrapMimeBase64(htmlBody),
+      `--${alternativeBoundary}--`,
+      `--${boundary}`,
+      `Content-Type: text/html; name="${htmlFilename}"`,
+      "Content-Transfer-Encoding: base64",
+      `Content-Disposition: attachment; filename="${htmlFilename}"`,
+      "",
+      wrapMimeBase64(detailHtml),
+      `--${boundary}`,
+      'Content-Type: application/internet-shortcut; name="Survey-Pool-Dashboard.url"',
+      "Content-Transfer-Encoding: base64",
+      'Content-Disposition: attachment; filename="Survey-Pool-Dashboard.url"',
+      "",
+      wrapMimeBase64(shortcut),
+      `--${boundary}--`,
+      "",
     ].join("\r\n");
     downloadBlob(
-      new Blob(["\uFEFF", content], { type: "text/plain;charset=utf-8" }),
-      `Survey-Pool-分析报告-${new Date().toISOString().slice(0, 10)}.txt`,
+      new Blob([message], { type: "message/rfc822;charset=utf-8" }),
+      `Survey-Pool-Weekly-Report-${now.toISOString().slice(0, 10)}.eml`,
     );
   };
 
@@ -1028,11 +1368,10 @@ export default function Home() {
 
       <section className="hero" id="top">
         <div className="hero-copy">
-          <span className="kicker">SURVEY POOL · EXECUTIVE TALENT VIEW</span>
-          <h1>一份 Survey Pool，<br />看清整个人才供给。</h1>
+          <span className="kicker">TALENT DATA VIEW</span>
+          <h1>Survey Pool</h1>
           <p>
-            自动识别固定字段，生成地域、语言、工时、教育、经验、设备与项目经验多维看板。
-            所有计算都在你的浏览器中完成。
+            上传 Survey Pool，自动生成数据看板、图文分析报告与周报邮件。
           </p>
         </div>
         <div
@@ -1141,7 +1480,7 @@ export default function Home() {
                 </div>
                 <div className="actions">
                   <button onClick={() => window.print()}>打印 / PDF</button>
-                  <button className="primary" onClick={downloadReport}>下载周报 Excel</button>
+                  <button className="primary" onClick={downloadWeeklyEmail}>导出周报邮件</button>
                 </div>
               </section>
 
@@ -1263,30 +1602,110 @@ export default function Home() {
             <section className="report-panel">
               <div className="section-heading report-heading">
                 <div>
-                  <span>AUTO-GENERATED MANAGEMENT BRIEF</span>
-                  <h2>人力画像（Survey Pool）分析报告</h2>
+                  <span>EMAIL-READY WEEKLY REPORT</span>
+                  <h2>Survey Pool 周报</h2>
                   <p>
-                    根据当前筛选后的 {filteredRows.length.toLocaleString()} 条记录自动生成；
-                    文字中的人数和占比与上方筛选条件同步变化。
+                    仅包含人才库占用报告和人力画像分析；人数、占比与当前筛选条件同步变化。
                   </p>
                 </div>
                 <div className="actions">
-                  <button onClick={downloadAnalysis}>下载文字报告</button>
+                  <button onClick={downloadAnalysis}>下载图文附件</button>
+                  <button onClick={downloadWeeklyEmail}>导出周报邮件</button>
                   <button className="primary" onClick={() => window.print()}>打印 / PDF</button>
                 </div>
               </div>
+              <div className="email-settings">
+                <div>
+                  <span>EMAIL REPORT SETTINGS</span>
+                  <strong>周报邮件信息</strong>
+                  <p>Survey Pool 总人数自动读取；填写占用数据后，可直接导出 Outlook 可打开的 .eml 草稿。</p>
+                </div>
+                <label>
+                  <span>周报周期</span>
+                  <input
+                    value={reportPeriod}
+                    onChange={(event) => setReportPeriod(event.target.value)}
+                    placeholder="2026.07.20-2026.07.24"
+                  />
+                </label>
+                <label>
+                  <span>已占用人数</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max={filteredRows.length}
+                    value={occupiedHeadcount}
+                    onChange={(event) => setOccupiedHeadcount(event.target.value)}
+                    placeholder="例如：201"
+                  />
+                </label>
+                <label>
+                  <span>本周新增人才</span>
+                  <input
+                    type="number"
+                    min="0"
+                    value={weeklyNewTalent}
+                    onChange={(event) => setWeeklyNewTalent(event.target.value)}
+                    placeholder="例如：20"
+                  />
+                </label>
+              </div>
               <div className="report-summary">
                 <strong>{filteredRows.length.toLocaleString()}</strong>
-                <span>本次分析人才数</span>
+                <span>Total HCs</span>
                 <i />
-                <strong>{analysisSections.length}</strong>
-                <span>已生成分析维度</span>
+                <strong>{exportOccupancy === null ? "—" : exportOccupancy.toLocaleString()}</strong>
+                <span>Occupied</span>
                 <i />
-                <strong>{filteredDimensionMap.country.length}</strong>
-                <span>覆盖国家 / 地区</span>
+                <strong>{exportAvailable === null ? "—" : exportAvailable.toLocaleString()}</strong>
+                <span>Available</span>
                 <i />
-                <strong>{filteredDimensionMap.language.length}</strong>
-                <span>识别语言</span>
+                <strong>{exportOccupiedRate === "待填写" ? "—" : exportOccupiedRate}</strong>
+                <span>Occupied Rate</span>
+              </div>
+              <article className="occupancy-report">
+                <div>
+                  <span>02</span>
+                  <div>
+                    <small>TALENT POOL OCCUPANCY</small>
+                    <h3>人才库占用报告</h3>
+                  </div>
+                </div>
+                <div className="occupancy-table-shell">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Week</th>
+                        <th>Total HCs</th>
+                        <th>Occupied</th>
+                        <th>Available</th>
+                        <th>Occupied Rate</th>
+                        <th>Comment</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>{reportPeriod || "待填写"}</td>
+                        <td>{filteredRows.length.toLocaleString()}</td>
+                        <td>{exportOccupancy === null ? "待填写" : exportOccupancy.toLocaleString()}</td>
+                        <td>{exportAvailable === null ? "待填写" : exportAvailable.toLocaleString()}</td>
+                        <td>{exportOccupiedRate}</td>
+                        <td>
+                          {exportNewTalent === null
+                            ? "本周新增人数待填写"
+                            : `本周 Survey Pool 新增 ${exportNewTalent.toLocaleString()} 人`}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </article>
+              <div className="report-subheading">
+                <span>03</span>
+                <div>
+                  <small>SURVEY POOL TALENT PROFILE</small>
+                  <h3>人力画像（Survey Pool）分析报告</h3>
+                </div>
               </div>
               <div className="report-sections">
                 {analysisSections.map((section, index) => (
