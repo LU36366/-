@@ -1215,10 +1215,28 @@ export default function Home() {
     const subject = `Survey Pool Weekly Report (${reportPeriod})`;
     const detailHtml = currentAnalysisHtml();
     const sectionText = analysisSections
-      .map(
-        (section, index) =>
-          `${index + 1}、${section.dimension.label}\r\n${section.narrative}`,
-      )
+      .map((section, index) => {
+        const limit =
+          section.dimension.key === "domain"
+            ? 20
+            : section.dimension.key === "country"
+              ? 15
+              : section.rows.length;
+        const tableRows = section.rows
+          .slice(0, limit)
+          .map(
+            (row, rowIndex) =>
+              `${rowIndex + 1}\t${row.label}\t${row.value.toLocaleString()}\t${pct(row.value, filteredRows.length)}`,
+          )
+          .join("\r\n");
+        return [
+          `${index + 1}、${section.dimension.label}`,
+          "排名\t分类\t人数\t占比",
+          tableRows,
+          "",
+          `数据解读：${section.narrative}`,
+        ].join("\r\n");
+      })
       .join("\r\n\r\n");
     const textBody = [
       "Hi all,",
@@ -1239,13 +1257,45 @@ export default function Home() {
       "Best Regards,",
     ].join("\r\n");
     const sectionHtml = analysisSections
-      .map(
-        (section, index) => `
+      .map((section, index) => {
+        const limit =
+          section.dimension.key === "domain"
+            ? 20
+            : section.dimension.key === "country"
+              ? 15
+              : section.rows.length;
+        const tableRows = section.rows
+          .slice(0, limit)
+          .map(
+            (row, rowIndex) => `
+              <tr style="background:${rowIndex % 2 ? "#f7f4ec" : "#fffdf9"}">
+                <td style="width:54px;padding:8px 10px;border:1px solid #d9d4ca;text-align:center">${rowIndex + 1}</td>
+                <td style="padding:8px 10px;border:1px solid #d9d4ca">${escapeHtml(row.label)}</td>
+                <td style="width:100px;padding:8px 10px;border:1px solid #d9d4ca;text-align:right;font-weight:700">${row.value.toLocaleString()}</td>
+                <td style="width:86px;padding:8px 10px;border:1px solid #d9d4ca;text-align:right">${pct(row.value, filteredRows.length)}</td>
+              </tr>`,
+          )
+          .join("");
+        return `
           <div style="margin:18px 0 0">
             <h3 style="margin:0 0 7px;color:#172a32;font-size:16px">${index + 1}、${escapeHtml(section.dimension.label)}</h3>
-            <p style="margin:0;color:#33474f;font-size:13px;line-height:1.75">${escapeHtml(section.narrative)}</p>
-          </div>`,
-      )
+            <table role="presentation" style="width:100%;margin:0 0 10px;border-collapse:collapse;font-size:12px">
+              <thead>
+                <tr style="background:#172a32;color:#fff">
+                  <th style="padding:8px 10px;border:1px solid #d9d4ca;text-align:center">排名</th>
+                  <th style="padding:8px 10px;border:1px solid #d9d4ca;text-align:left">分类</th>
+                  <th style="padding:8px 10px;border:1px solid #d9d4ca;text-align:right">人数</th>
+                  <th style="padding:8px 10px;border:1px solid #d9d4ca;text-align:right">占比</th>
+                </tr>
+              </thead>
+              <tbody>${tableRows}</tbody>
+            </table>
+            <div style="padding:12px 14px;border-left:4px solid #ee6b4d;background:#eeeadf">
+              <strong style="display:block;margin-bottom:6px;color:#b74f38;font-size:11px">数据解读</strong>
+              <p style="margin:0;color:#33474f;font-size:13px;line-height:1.75">${escapeHtml(section.narrative)}</p>
+            </div>
+          </div>`;
+      })
       .join("");
     const htmlBody = `<!doctype html><html lang="zh-CN"><body style="margin:0;background:#f7f4ec;font-family:Arial,'Microsoft YaHei',sans-serif;color:#172a32">
       <div style="max-width:820px;margin:0 auto;padding:28px">
@@ -1618,7 +1668,7 @@ export default function Home() {
                 <div>
                   <span>EMAIL REPORT SETTINGS</span>
                   <strong>周报邮件信息</strong>
-                  <p>Survey Pool 总人数自动读取；填写占用数据后，可直接导出 Outlook 可打开的 .eml 草稿。</p>
+                  <p>邮件正文包含占用表、各维度数据表与文字解读；填写占用数据后即可导出 .eml 草稿。</p>
                 </div>
                 <label>
                   <span>周报周期</span>
