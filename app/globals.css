@@ -90,8 +90,10 @@ button {
 
 .topbar nav {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 28px;
+  justify-content: center;
+  gap: 12px 24px;
 }
 
 .topbar nav button {
@@ -1146,6 +1148,47 @@ button {
   line-height: 1.72;
 }
 
+.bilingual-subheading p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.bilingual-report-section .report-section-title h3 em {
+  color: var(--muted);
+  font-size: 0.82em;
+  font-style: normal;
+  font-weight: 550;
+}
+
+.bilingual-analysis {
+  grid-area: analysis;
+  padding-top: 2px;
+}
+
+.bilingual-analysis > div + div {
+  margin-top: 13px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+
+.bilingual-analysis span {
+  color: var(--accent);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.bilingual-analysis p {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.72;
+}
+
+.bilingual-analysis [lang="en"] p {
+  color: #34474f;
+}
+
 .details-panel {
   margin-top: 36px;
 }
@@ -1379,9 +1422,15 @@ footer strong {
     grid-row: 2;
     justify-content: center;
     order: 3;
-    height: 48px;
-    gap: 18px;
+    min-height: 48px;
+    height: auto;
+    gap: 4px 16px;
+    padding: 4px 0;
     border-top: 1px solid var(--line);
+  }
+
+  .topbar nav button {
+    font-size: 12px;
   }
 
   .topbar {
