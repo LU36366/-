@@ -1150,43 +1150,76 @@ button {
 
 .bilingual-subheading p {
   margin: 4px 0 0;
-  color: var(--muted);
+  color: #111;
   font-size: 12px;
 }
 
-.bilingual-report-section .report-section-title h3 em {
-  color: var(--muted);
-  font-size: 0.82em;
-  font-style: normal;
-  font-weight: 550;
+.bilingual-report-panel {
+  color: #111;
+}
+
+.bilingual-report-panel .section-heading > div > span,
+.bilingual-report-panel .report-subheading > span,
+.bilingual-report-panel .report-subheading small {
+  color: #111;
+}
+
+.bilingual-report-sections {
+  gap: 22px;
+}
+
+.bilingual-report-section {
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.bilingual-report-section .report-section-title {
+  padding: 0;
+  border: 0;
+}
+
+.bilingual-report-section .report-section-title h3 {
+  margin: 0;
+  color: #111;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.bilingual-report-section .report-visual {
+  filter: grayscale(1);
+}
+
+.bilingual-report-section .report-visual .chart-card {
+  min-height: 240px;
+  padding: 8px 0;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
 }
 
 .bilingual-analysis {
   grid-area: analysis;
-  padding-top: 2px;
+  padding: 0;
 }
 
 .bilingual-analysis > div + div {
-  margin-top: 13px;
-  padding-top: 13px;
-  border-top: 1px solid var(--line);
-}
-
-.bilingual-analysis span {
-  color: var(--accent);
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
+  margin-top: 7px;
+  padding-top: 0;
+  border-top: 0;
 }
 
 .bilingual-analysis p {
-  margin: 8px 0 0;
-  font-size: 13px;
-  line-height: 1.72;
+  margin: 0;
+  color: #111;
+  font-size: 14px;
+  line-height: 1.65;
 }
 
 .bilingual-analysis [lang="en"] p {
-  color: #34474f;
+  color: #111;
 }
 
 .details-panel {

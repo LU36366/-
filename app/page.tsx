@@ -1620,8 +1620,8 @@ function buildNarrative(
 }
 
 const ENGLISH_REPORT_LABELS: Partial<Record<DimensionKey, string>> = {
-  hours: "Daily Availability",
-  english: "English Proficiency",
+  hours: "Working Hours",
+  english: "English Level",
   experience: "Years of Work Experience",
   businessLine: "Business Line",
   education: "Education",
@@ -1657,11 +1657,89 @@ function buildEnglishNarrative(
     )
     .join(", ");
   const label = ENGLISH_REPORT_LABELS[dimension.key] ?? dimension.label;
+  if (dimension.key === "hours") {
+    const fourPlus = rows
+      .filter(
+        (row) =>
+          !/0\s*[-–]\s*4|<\s*4|less than 4|under 4|below 4|低于4|4小时以下|missing|未填写|n\/a|other/i.test(
+            row.label,
+          ),
+      )
+      .reduce((sum, row) => sum + row.value, 0);
+    return `This week, the Talent Pool availability distribution remains stable. ${top.label} is the largest group, accounting for ${top.value.toLocaleString()} people (${pct(top.value, total)}). The leading availability bands are ${topItems}. Overall, approximately ${fourPlus.toLocaleString()} resources (${pct(fourPlus, total)}) have at least 4 hours of daily availability, indicating strong capacity for project allocation and scheduling.`;
+  }
+  if (dimension.key === "english") {
+    const b2Plus = countMatching(rows, /native|mother tongue|母语|c2|c1|b2/i);
+    const c1Plus = countMatching(rows, /native|mother tongue|母语|c2|c1/i);
+    return `Resources with ${top.label} represent the largest English-level group, totaling ${top.value.toLocaleString()} people (${pct(top.value, total)}). Overall, approximately ${b2Plus.toLocaleString()} resources (${pct(b2Plus, total)}) have B2 or above English proficiency, including about ${c1Plus.toLocaleString()} C1, C2 or native-level resources (${pct(c1Plus, total)}). This provides broad coverage for projects requiring strong English communication and content-understanding skills.`;
+  }
+  if (dimension.key === "education") {
+    const bachelorPlus = countMatching(rows, /bachelor|master|doctor|phd|本科|硕士|博士/i);
+    return `${label} is led by ${top.label}, with ${top.value.toLocaleString()} people (${pct(top.value, total)}). The leading education levels are ${topItems}. Approximately ${bachelorPlus.toLocaleString()} resources (${pct(bachelorPlus, total)}) hold a bachelor's degree or above, providing talent coverage for both general operations and complex professional projects.`;
+  }
+  if (dimension.key === "experience") {
+    const experienced = countMatching(rows, /3\s*[-–]\s*5|5\s*[-–]\s*10|>\s*5|more than 5|5\+|10\+|3 years or more|3年以上/i);
+    return `${label} is led by ${top.label}, with ${top.value.toLocaleString()} people (${pct(top.value, total)}). The main experience bands are ${topItems}. Approximately ${experienced.toLocaleString()} resources (${pct(experienced, total)}) are explicitly marked with at least three years of experience, forming a strong candidate base for senior delivery, quality assurance and training roles.`;
+  }
   const coverage =
     dimension.key === "country"
       ? `The pool currently covers ${rows.length.toLocaleString()} reported countries or regions.`
       : `The analysis identified ${rows.length.toLocaleString()} reported categories in this dimension.`;
   return `${label} is led by ${top.label}, with ${top.value.toLocaleString()} people (${pct(top.value, total)}). The leading categories are ${topItems}. The top three categories represent ${pct(topThree, total)} of the current analysis base. ${coverage} This distribution can be combined with language, location and project-experience filters when selecting candidates for project staffing.`;
+}
+
+function grayscaleEmailChartImage(
+  chart: EmailChartImage,
+): Promise<EmailChartImage> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext("2d");
+      if (!context) {
+        resolve(chart);
+        return;
+      }
+      context.filter = "grayscale(1)";
+      context.drawImage(image, 0, 0);
+      resolve({
+        ...chart,
+        base64: canvas.toDataURL("image/png").split(",")[1],
+      });
+    };
+    image.onerror = () => resolve(chart);
+    image.src = `data:image/png;base64,${chart.base64}`;
+  });
+}
+
+function buildBilingualClipboardReport({
+  sections,
+  chartImages,
+}: {
+  sections: BilingualReportSectionData[];
+  chartImages: EmailChartImage[];
+}) {
+  const chartByKey = new Map(chartImages.map((chart) => [chart.key, chart]));
+  const html = sections
+    .map((section) => {
+      const chart = chartByKey.get(section.dimension.key);
+      return `<section style="margin:0 0 20px;color:#000;background:#fff;font-family:Arial,'Microsoft YaHei',sans-serif">
+        <h2 style="margin:0 0 8px;color:#000;background:none;font-size:18px;line-height:1.35;font-weight:700">${escapeHtml(section.englishLabel)}</h2>
+        ${chart ? `<img src="data:image/png;base64,${chart.base64}" alt="${escapeHtml(section.englishLabel)}" style="display:block;width:100%;max-width:760px;height:auto;margin:0 0 9px;filter:grayscale(1)">` : ""}
+        <p style="margin:0 0 7px;color:#000;background:none;font-size:14px;line-height:1.65">${escapeHtml(section.narrative)}</p>
+        <p lang="en" style="margin:0;color:#000;background:none;font-size:14px;line-height:1.65">${escapeHtml(section.englishNarrative)}</p>
+      </section>`;
+    })
+    .join("");
+  const plainText = sections
+    .map(
+      (section) =>
+        `${section.englishLabel}\n[图片]\n\n${section.narrative}\n\n${section.englishNarrative}`,
+    )
+    .join("\n\n");
+  return { html, plainText };
 }
 
 function buildEnglishTalentProfileHtml({
@@ -1788,26 +1866,12 @@ function buildBilingualTalentProfileHtml({
 }) {
   const chartByKey = new Map(chartImages.map((chart) => [chart.key, chart]));
   const sectionHtml = sections
-    .map((section, index) => {
+    .map((section) => {
       const chart = chartByKey.get(section.dimension.key);
-      const chartType = ["hours", "english", "education"].includes(
-        section.dimension.key,
-      )
-        ? "环形图 / Donut chart"
-        : section.dimension.key === "experience"
-          ? "柱状图 / Column chart"
-          : "横向条形图 / Horizontal bar chart";
       return `
         <section class="finding">
-          <div class="section-title">
-            <span>03.${index + 1}</span>
-            <div>
-              <small>${escapeHtml(section.dimension.eyebrow)} · ${escapeHtml(section.englishEyebrow)}</small>
-              <h2>${escapeHtml(section.dimension.label)} <em>/ ${escapeHtml(section.englishLabel)}</em></h2>
-            </div>
-          </div>
+          <h2>${escapeHtml(section.englishLabel)}</h2>
           <figure>
-            <figcaption>${chartType} · 当前 Survey Pool 分析基数 / Current analysis base: n=${total.toLocaleString()}</figcaption>
             ${
               chart
                 ? `<img src="data:image/png;base64,${chart.base64}" alt="${escapeHtml(section.dimension.label)} / ${escapeHtml(section.englishLabel)}">`
@@ -1815,14 +1879,8 @@ function buildBilingualTalentProfileHtml({
             }
           </figure>
           <div class="analysis">
-            <div>
-              <strong>中文解读</strong>
-              <p>${escapeHtml(section.narrative)}</p>
-            </div>
-            <div lang="en">
-              <strong>ENGLISH ANALYSIS</strong>
-              <p>${escapeHtml(section.englishNarrative)}</p>
-            </div>
+            <p>${escapeHtml(section.narrative)}</p>
+            <p lang="en">${escapeHtml(section.englishNarrative)}</p>
           </div>
         </section>`;
     })
@@ -1835,55 +1893,35 @@ function buildBilingualTalentProfileHtml({
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Survey Pool 人力画像中英文分析报告</title>
   <style>
-    :root{--ink:#172a32;--muted:#66777c;--line:#ded9ce;--paper:#f7f4ec;--card:#fffdf9;--accent:#ee6b4d}
     *{box-sizing:border-box}
-    body{margin:0;background:var(--paper);color:var(--ink);font-family:"Segoe UI","Microsoft YaHei UI",Arial,sans-serif}
-    main{width:min(980px,calc(100% - 32px));margin:32px auto 72px}
-    header,.summary,.finding{padding:24px;border:1px solid var(--line);background:var(--card)}
-    header{border-top:5px solid var(--ink)}
-    header small,.section-title small{color:var(--accent);font-size:10px;font-weight:800;letter-spacing:.12em}
-    h1{margin:10px 0 8px;font-family:Georgia,"Microsoft YaHei UI",serif;font-size:38px;font-weight:500;line-height:1.16}
-    header p,.meta{color:var(--muted);font-size:12px;line-height:1.65}
-    .meta{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px}
-    .summary{margin-top:14px}
-    .summary h2{margin:0 0 10px;font-size:20px}
-    .summary p{margin:6px 0;font-size:13px;line-height:1.7}
-    .finding{margin-top:14px;break-inside:avoid}
-    .section-title{display:flex;align-items:center;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
-    .section-title>span{color:var(--accent);font-family:Georgia,serif;font-size:23px}
-    .section-title h2{margin:4px 0 0;font-size:22px}
-    .section-title h2 em{color:var(--muted);font-size:.82em;font-style:normal;font-weight:500}
-    figure{margin:16px 0 0;padding:16px;border:1px solid #ebe6dc;background:#fff}
-    figcaption{margin-bottom:12px;color:var(--muted);font-size:11px}
-    figure img{display:block;width:100%;height:auto;max-width:900px;margin:0 auto}
-    .analysis{margin-top:14px;padding:0;background:transparent}
-    .analysis>div+div{margin-top:13px;padding-top:13px;border-top:1px solid var(--line)}
-    .analysis strong{color:#b74f38;font-size:10px;letter-spacing:.11em}
-    .analysis p{margin:7px 0 0;font-size:13px;line-height:1.78}
-    .analysis [lang="en"] p{color:#34474f}
-    .empty{color:var(--muted)}
-    @media(max-width:720px){main{width:min(100% - 16px,980px);margin-top:8px}header,.summary,.finding{padding:16px}h1{font-size:29px}}
-    @media print{@page{size:A4 landscape;margin:9mm}body{background:#fff}main{width:100%;margin:0}.finding{break-inside:avoid;page-break-inside:avoid}}
+    body{margin:0;background:#fff;color:#000;font-family:Arial,"Microsoft YaHei",sans-serif}
+    main{width:min(820px,calc(100% - 28px));margin:24px auto 48px}
+    header{margin:0 0 20px}
+    h1{margin:0 0 5px;font-size:24px;line-height:1.35}
+    header p,.meta{margin:3px 0;color:#000;font-size:12px;line-height:1.5}
+    .meta{display:flex;flex-wrap:wrap;gap:3px 16px}
+    .finding{margin:0 0 22px;break-inside:avoid}
+    .finding h2{margin:0 0 8px;color:#000;background:none;font-size:18px;line-height:1.35}
+    figure{margin:0 0 9px;padding:0;background:#fff}
+    figure img{display:block;width:100%;height:auto;max-width:760px;filter:grayscale(1)}
+    .analysis{margin:0;padding:0;background:none}
+    .analysis p{margin:0 0 7px;color:#000;background:none;font-size:14px;line-height:1.65}
+    .empty{color:#000}
+    @media(max-width:720px){main{width:min(100% - 16px,820px);margin-top:12px}h1{font-size:21px}}
+    @media print{@page{size:A4 portrait;margin:11mm}main{width:100%;margin:0}.finding{break-inside:avoid;page-break-inside:avoid}}
   </style>
 </head>
 <body>
   <main>
     <header>
-      <small>SECTION 03 · SURVEY POOL TALENT PROFILE</small>
-      <h1>03 人力画像（Survey Pool）中英文分析报告<br><span lang="en">Talent Profile Bilingual Analysis Report</span></h1>
-      <p>本报告仅从第 03 部分人力画像开始，按“图表—中文解读—英文解读”的顺序呈现。<br><span lang="en">This report starts with Section 03 and presents each dimension as chart, Chinese analysis, then English analysis.</span></p>
+      <h1>03 人力画像（Survey Pool）中英文分析报告</h1>
+      <p>Talent Profile Bilingual Analysis Report</p>
       <div class="meta">
         <span>数据文件 / Data file: ${escapeHtml(fileName)}</span>
         <span>工作表 / Worksheet: ${escapeHtml(sheetName)}</span>
         <span>分析人数 / Analysis base: ${total.toLocaleString()}</span>
-        <span>生成时间 / Generated: ${escapeHtml(new Date().toLocaleString("zh-CN"))}</span>
       </div>
     </header>
-    <section class="summary">
-      <h2>报告说明 / Report Guide</h2>
-      <p><strong>统计范围 / Scope.</strong> 当前报告基于 ${total.toLocaleString()} 条 Survey Pool 记录，覆盖 ${sections.length} 个人力画像维度。 / This report profiles ${total.toLocaleString()} current Survey Pool records across ${sections.length} talent dimensions.</p>
-      <p><strong>阅读方式 / Reading guide.</strong> 环形图展示构成，柱状图比较有序区间，横向条形图用于类别排名；每张图后依次提供中文与英文解读。 / Donut charts show composition, columns compare ordered bands, and horizontal bars rank categories; every chart is followed by Chinese and English interpretation.</p>
-    </section>
     ${sectionHtml}
   </main>
 </body>
@@ -1907,6 +1945,7 @@ export default function Home() {
   const [reportPeriod, setReportPeriod] = useState(currentWorkWeek);
   const [occupiedHeadcount, setOccupiedHeadcount] = useState("");
   const [weeklyNewTalent, setWeeklyNewTalent] = useState("");
+  const [copyStatus, setCopyStatus] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
 
   const loadRows = (nextRows: DataRow[], nextHeaders: string[], name: string, sheet: string) => {
@@ -2208,20 +2247,28 @@ export default function Home() {
     );
   };
 
-  const downloadBilingualTalentProfile = () => {
-    const bilingualCharts = bilingualSections.map((section) =>
-      createEmailChartImage(
-        {
-          dimension: {
-            ...section.dimension,
-            label: `${section.dimension.label} / ${section.englishLabel}`,
-          },
-          rows: section.rows,
-          narrative: section.narrative,
-        },
-        filteredRows.length,
+  const createBilingualChartImages = async () =>
+    Promise.all(
+      bilingualSections.map((section) =>
+        grayscaleEmailChartImage(
+          createEmailChartImage(
+            {
+              dimension: {
+                ...section.dimension,
+                label: section.englishLabel,
+                eyebrow: section.englishEyebrow,
+              },
+              rows: section.rows,
+              narrative: section.narrative,
+            },
+            filteredRows.length,
+          ),
+        ),
       ),
     );
+
+  const downloadBilingualTalentProfile = async () => {
+    const bilingualCharts = await createBilingualChartImages();
     const content = buildBilingualTalentProfileHtml({
       fileName,
       sheetName,
@@ -2233,6 +2280,36 @@ export default function Home() {
       new Blob(["\uFEFF", content], { type: "text/html;charset=utf-8" }),
       `Survey-Pool-Talent-Profile-Bilingual-${new Date().toISOString().slice(0, 10)}.html`,
     );
+  };
+
+  const copyBilingualTalentProfile = async () => {
+    const bilingualCharts = await createBilingualChartImages();
+    const content = buildBilingualClipboardReport({
+      sections: bilingualSections,
+      chartImages: bilingualCharts,
+    });
+    try {
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "text/html": new Blob([content.html], { type: "text/html" }),
+            "text/plain": new Blob([content.plainText], { type: "text/plain" }),
+          }),
+        ]);
+        setCopyStatus("已复制图表与中英文内容，可直接粘贴到邮件");
+      } else {
+        await navigator.clipboard.writeText(content.plainText);
+        setCopyStatus("已复制中英文文字");
+      }
+    } catch {
+      try {
+        await navigator.clipboard.writeText(content.plainText);
+        setCopyStatus("浏览器未允许复制图片，已复制全部文字");
+      } catch {
+        setCopyStatus("复制失败，请使用下载报告后复制");
+      }
+    }
+    window.setTimeout(() => setCopyStatus(""), 3200);
   };
 
   const downloadWeeklyEmail = () => {
@@ -2806,6 +2883,9 @@ export default function Home() {
                   </p>
                 </div>
                 <div className="actions">
+                  <button onClick={copyBilingualTalentProfile}>
+                    {copyStatus || "复制全部内容"}
+                  </button>
                   <button className="primary" onClick={downloadBilingualTalentProfile}>
                     下载中英文报告
                   </button>
@@ -2819,33 +2899,28 @@ export default function Home() {
                   <p>Talent Profile Bilingual Analysis Report</p>
                 </div>
               </div>
-              <div className="report-sections">
-                {bilingualSections.map((section, index) => (
+              <div className="report-sections bilingual-report-sections">
+                {bilingualSections.map((section) => (
                   <article className="report-section bilingual-report-section" key={section.dimension.key}>
                     <div className="report-section-title">
-                      <span>{String(index + 1).padStart(2, "0")}</span>
-                      <div>
-                        <small>{section.dimension.eyebrow} · {section.englishEyebrow}</small>
-                        <h3>
-                          {section.dimension.label}
-                          <em> / {section.englishLabel}</em>
-                        </h3>
-                      </div>
+                      <h3>{section.englishLabel}</h3>
                     </div>
                     <div className="report-visual">
                       <ReportDimensionChart
-                        dimension={section.dimension}
+                        dimension={{
+                          ...section.dimension,
+                          label: section.englishLabel,
+                          eyebrow: section.englishEyebrow,
+                        }}
                         rows={section.rows}
                         total={filteredRows.length}
                       />
                     </div>
                     <div className="bilingual-analysis">
                       <div>
-                        <span>中文解读</span>
                         <p>{section.narrative}</p>
                       </div>
                       <div lang="en">
-                        <span>ENGLISH ANALYSIS</span>
                         <p>{section.englishNarrative}</p>
                       </div>
                     </div>
