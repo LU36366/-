@@ -1811,7 +1811,7 @@ function buildEnglishTalentProfileHtml({
           <figure>
             ${
               chart
-                ? `<img src="data:image/png;base64,${chart.base64}" alt="${escapeHtml(section.dimension.label)} chart">`
+                ? `<img src="cid:${chart.cid}" alt="${escapeHtml(section.dimension.label)} chart">`
                 : '<p class="empty">No usable data was identified for this dimension.</p>'
             }
           </figure>
@@ -2228,6 +2228,7 @@ export default function Home() {
   };
 
   const downloadEnglishTalentProfile = () => {
+    const now = new Date();
     const englishSections = analysisSections.map((section) => {
       const dimension = {
         ...section.dimension,
@@ -2263,9 +2264,63 @@ export default function Home() {
       sections: englishSections,
       chartImages: englishCharts,
     });
+    const subject = `Talent Pool Weekly Update (${reportPeriod})`;
+    const textSections = englishSections
+      .map(
+        (section, index) =>
+          `${index + 1}. ${section.dimension.label}\r\n\r\n${section.narrative}`,
+      )
+      .join("\r\n\r\n");
+    const textBody = [
+      "Hi all,",
+      "",
+      "To provide better visibility into the current status and development of our talent pool, I will share a weekly update summarizing the latest resource pool situation. This report includes key information such as headcount, language coverage, experience distribution, and other important trends, aiming to support resource planning and project staffing decisions.",
+      "",
+      "Please find below the latest talent pool update for this week.",
+      "",
+      `Current Selection ${filteredRows.length.toLocaleString()}    With Project Experience ${projectPeople.toLocaleString()}    Country Coverage ${filteredDimensionMap.country.length.toLocaleString()}    Strong English (Above B2 Level) ${strongEnglish.toLocaleString()}`,
+      "",
+      textSections,
+    ].join("\r\n");
+    const alternativeBoundary = `survey-pool-en-alt-${now.getTime()}`;
+    const relatedBoundary = `survey-pool-en-related-${now.getTime()}`;
+    const inlineChartParts = englishCharts.flatMap((chart) => [
+      `--${relatedBoundary}`,
+      `Content-Type: image/png; name="${chart.filename}"`,
+      "Content-Transfer-Encoding: base64",
+      `Content-ID: <${chart.cid}>`,
+      `Content-Disposition: inline; filename="${chart.filename}"`,
+      "",
+      wrapBase64(chart.base64),
+    ]);
+    const message = [
+      `Date: ${now.toUTCString()}`,
+      `Subject: =?UTF-8?B?${encodeBase64Utf8(subject)}?=`,
+      "X-Unsent: 1",
+      "MIME-Version: 1.0",
+      `Content-Type: multipart/alternative; boundary="${alternativeBoundary}"`,
+      "",
+      `--${alternativeBoundary}`,
+      'Content-Type: text/plain; charset="UTF-8"',
+      "Content-Transfer-Encoding: base64",
+      "",
+      wrapMimeBase64(textBody),
+      `--${alternativeBoundary}`,
+      `Content-Type: multipart/related; boundary="${relatedBoundary}"`,
+      "",
+      `--${relatedBoundary}`,
+      'Content-Type: text/html; charset="UTF-8"',
+      "Content-Transfer-Encoding: base64",
+      "",
+      wrapMimeBase64(content),
+      ...inlineChartParts,
+      `--${relatedBoundary}--`,
+      `--${alternativeBoundary}--`,
+      "",
+    ].join("\r\n");
     downloadBlob(
-      new Blob(["\uFEFF", content], { type: "text/html;charset=utf-8" }),
-      `Survey-Pool-Talent-Profile-Analysis-EN-${new Date().toISOString().slice(0, 10)}.html`,
+      new Blob([message], { type: "message/rfc822;charset=utf-8" }),
+      `Talent-Pool-Weekly-Update-EN-${now.toISOString().slice(0, 10)}.eml`,
     );
   };
 
@@ -2797,7 +2852,7 @@ export default function Home() {
                   <button onClick={downloadAnalysis}>下载图文附件</button>
                   <button onClick={downloadWeeklyEmail}>导出周报邮件</button>
                   <button className="primary" onClick={downloadEnglishTalentProfile}>
-                    英文版人力画像分析报告
+                    导出英文邮件（EML）
                   </button>
                 </div>
               </div>
