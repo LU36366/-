@@ -1787,15 +1787,17 @@ function buildBilingualClipboardReport({
 }
 
 function buildEnglishTalentProfileHtml({
-  fileName,
-  sheetName,
   total,
+  projectExperience,
+  countryCoverage,
+  strongEnglish,
   sections,
   chartImages,
 }: {
-  fileName: string;
-  sheetName: string;
   total: number;
+  projectExperience: number;
+  countryCoverage: number;
+  strongEnglish: number;
   sections: ReportSectionData[];
   chartImages: EmailChartImage[];
 }) {
@@ -1803,32 +1805,17 @@ function buildEnglishTalentProfileHtml({
   const sectionHtml = sections
     .map((section, index) => {
       const chart = chartByKey.get(section.dimension.key);
-      const chartType = ["hours", "english", "education"].includes(
-        section.dimension.key,
-      )
-        ? "Donut chart"
-        : section.dimension.key === "experience"
-          ? "Column chart"
-          : "Horizontal bar chart";
       return `
         <section class="finding">
-          <div class="section-title">
-            <span>03.${index + 1}</span>
-            <div>
-              <small>${escapeHtml(section.dimension.eyebrow)}</small>
-              <h2>${escapeHtml(section.dimension.label)}</h2>
-            </div>
-          </div>
+          <h2><span>${index + 1}.</span> ${escapeHtml(section.dimension.label)}</h2>
           <figure>
-            <figcaption>${chartType} · Headcount and share of the current Survey Pool analysis base (n=${total.toLocaleString()})</figcaption>
             ${
               chart
-                ? `<img src="data:image/png;base64,${chart.base64}" alt="${escapeHtml(section.dimension.label)} ${chartType}">`
+                ? `<img src="data:image/png;base64,${chart.base64}" alt="${escapeHtml(section.dimension.label)} chart">`
                 : '<p class="empty">No usable data was identified for this dimension.</p>'
             }
           </figure>
           <div class="analysis">
-            <strong>ANALYSIS</strong>
             <p>${escapeHtml(section.narrative)}</p>
           </div>
         </section>`;
@@ -1842,52 +1829,37 @@ function buildEnglishTalentProfileHtml({
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Survey Pool Talent Profile Analysis Report</title>
   <style>
-    :root{--ink:#172a32;--muted:#66777c;--line:#ded9ce;--paper:#f7f4ec;--card:#fffdf9;--accent:#ee6b4d}
     *{box-sizing:border-box}
-    body{margin:0;background:var(--paper);color:var(--ink);font-family:"Segoe UI",Arial,sans-serif}
-    main{width:min(980px,calc(100% - 32px));margin:32px auto 72px}
-    header,.summary,.finding{padding:24px;border:1px solid var(--line);background:var(--card)}
-    header{border-top:5px solid var(--ink)}
-    header small,.section-title small{color:var(--accent);font-size:10px;font-weight:800;letter-spacing:.13em}
-    h1{margin:10px 0 8px;font-family:Georgia,"Times New Roman",serif;font-size:40px;font-weight:500;line-height:1.08}
-    header p,.meta{color:var(--muted);font-size:12px;line-height:1.65}
-    .meta{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px}
-    .summary{margin-top:14px}
-    .summary h2{margin:0 0 10px;font-size:20px}
-    .summary p{margin:6px 0;font-size:13px;line-height:1.65}
-    .finding{margin-top:14px;break-inside:avoid}
-    .section-title{display:flex;align-items:center;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
-    .section-title>span{color:var(--accent);font-family:Georgia,serif;font-size:23px}
-    .section-title h2{margin:4px 0 0;font-size:23px}
-    figure{margin:16px 0 0;padding:16px;border:1px solid #ebe6dc;background:#fff}
-    figcaption{margin-bottom:12px;color:var(--muted);font-size:11px}
-    figure img{display:block;width:100%;height:auto;max-width:900px;margin:0 auto}
-    .analysis{margin-top:12px;padding:2px 0;background:transparent}
-    .analysis strong{color:#b74f38;font-size:10px;letter-spacing:.12em}
-    .analysis p{margin:8px 0 0;font-size:13px;line-height:1.75}
-    .empty{color:var(--muted)}
-    @media(max-width:720px){main{width:min(100% - 16px,980px);margin-top:8px}header,.summary,.finding{padding:16px}h1{font-size:31px}}
-    @media print{@page{size:A4 landscape;margin:9mm}body{background:#fff}main{width:100%;margin:0}.finding{break-inside:avoid;page-break-inside:avoid}}
+    body{margin:0;background:#fff;color:#111;font-family:Arial,"Segoe UI",sans-serif}
+    main{width:min(900px,calc(100% - 32px));margin:24px auto 56px}
+    .email-intro{margin:0 0 24px;font-size:14px;line-height:1.65}
+    .email-intro p{margin:0 0 12px}
+    .metrics{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:18px!important;padding:12px 0;border-top:1px solid #ccc;border-bottom:1px solid #ccc}
+    .metrics strong{white-space:nowrap}
+    .finding{margin:0 0 24px;break-inside:avoid}
+    .finding h2{margin:0 0 9px;font-size:19px;line-height:1.35}
+    .finding h2 span{font-variant-numeric:tabular-nums}
+    figure{margin:0 0 9px;padding:0;background:#fff}
+    figure img{display:block;width:100%;height:auto;max-width:860px}
+    .analysis{margin:0;padding:0;background:none}
+    .analysis p{margin:0;font-size:14px;line-height:1.7}
+    .empty{color:#555}
+    @media(max-width:720px){main{width:min(100% - 16px,900px);margin-top:12px}.metrics{display:block}.metrics strong{display:block;margin:4px 0}}
+    @media print{@page{size:A4 portrait;margin:11mm}main{width:100%;margin:0}.finding{break-inside:avoid;page-break-inside:avoid}}
   </style>
 </head>
 <body>
   <main>
-    <header>
-      <small>SECTION 03 · SURVEY POOL TALENT PROFILE</small>
-      <h1>03 Talent Profile (Survey Pool) Analysis Report</h1>
-      <p>This English report covers the talent-profile section only. It excludes the talent-pool occupancy report and uses the current Survey Pool and active filters.</p>
-      <div class="meta">
-        <span>Data file: ${escapeHtml(fileName)}</span>
-        <span>Worksheet: ${escapeHtml(sheetName)}</span>
-        <span>Analysis base: ${total.toLocaleString()} records</span>
-        <span>Generated: ${escapeHtml(new Date().toLocaleString("en-GB"))}</span>
-      </div>
-    </header>
-    <section class="summary">
-      <h2>Executive Summary</h2>
-      <p><strong>Scope.</strong> This report profiles ${total.toLocaleString()} current Survey Pool records across ${sections.length} available talent dimensions.</p>
-      <p><strong>Reading guide.</strong> Donut charts show composition, the work-experience column chart compares ordered experience bands, and horizontal bars rank business lines, countries or regions, and professional domains.</p>
-      <p><strong>Use.</strong> The findings provide a staffing overview and should be combined with the dashboard filters and record-level review before final candidate selection.</p>
+    <section class="email-intro">
+      <p>Hi all,</p>
+      <p>To provide better visibility into the current status and development of our talent pool, I will share a weekly update summarizing the latest resource pool situation. This report includes key information such as headcount, language coverage, experience distribution, and other important trends, aiming to support resource planning and project staffing decisions.</p>
+      <p>Please find below the latest talent pool update for this week.</p>
+      <p class="metrics">
+        <strong>Current Selection ${total.toLocaleString()}</strong>
+        <strong>With Project Experience ${projectExperience.toLocaleString()}</strong>
+        <strong>Country Coverage ${countryCoverage.toLocaleString()}</strong>
+        <strong>Strong English (Above B2 Level) ${strongEnglish.toLocaleString()}</strong>
+      </p>
     </section>
     ${sectionHtml}
   </main>
@@ -2279,10 +2251,15 @@ export default function Home() {
     const englishCharts = englishSections.map((section) =>
       createEmailChartImage(section, filteredRows.length),
     );
+    const strongEnglish = countMatching(
+      filteredDimensionMap.english,
+      /native|mother tongue|母语|c2|c1/i,
+    );
     const content = buildEnglishTalentProfileHtml({
-      fileName,
-      sheetName,
       total: filteredRows.length,
+      projectExperience: projectPeople,
+      countryCoverage: filteredDimensionMap.country.length,
+      strongEnglish,
       sections: englishSections,
       chartImages: englishCharts,
     });
